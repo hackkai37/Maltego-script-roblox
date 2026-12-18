@@ -1,0 +1,828 @@
+--[[
+    ═══════════════════════════════════════════════════════════
+    💜 HUB DE CASAL - VERSÃO DE TESTE 💜
+    Ultron (galeraejr2) & Luis_Alb22
+    ═══════════════════════════════════════════════════════════
+    COMO USAR:
+    1. Rode este script nos DOIS clientes (você e o Luis)
+    2. Se o par estiver no servidor, uma bolinha 💜 aparece
+    3. Clique na bolinha para abrir o menu
+    ═══════════════════════════════════════════════════════════
+]]
+
+-- ═══════════════════════════════════════════════════════════
+-- ⚙️ CONFIGURAÇÕES (EDITE AQUI)
+-- ═══════════════════════════════════════════════════════════
+local MODO_DEBUG = true              -- true = mostra logs no console (use para testar)
+local MEU_NICK = "galeraejr2"        -- seu nick (Ultron)
+local NICK_PAR = "Luis_Alb22"        -- nick do seu amigo de teste (A maiúsculo!)
+
+-- 🔒 Kyra fica desativada por enquanto (ativa depois quando for mandar pra ela)
+local NICK_KYRA = nil                -- deixe nil para ignorar; ou coloque o nick dela depois
+
+-- Frase que o par digita para te mandar coração
+local FRASE_PAR = "Мой Мармелад"
+-- Frase que você digita para o par mandar coração
+local FRASE_SUA = "my man ❤"
+-- Comando de abraço (qualquer um dos dois digita)
+local COMANDO_ABRACO = ":abraçar"
+
+-- Textos do ESP (o que aparece em cima de cada um)
+local TEXTO_NO_AVATAR_PAR = "Par de Teste 💜"
+local TEXTO_NO_MEU_AVATAR = "Ultron ❤"
+
+-- ═══════════════════════════════════════════════════════════
+-- SERVIÇOS
+-- ═══════════════════════════════════════════════════════════
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local SoundService = game:GetService("SoundService")
+local TextChatService = game:GetService("TextChatService")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO DE DEBUG
+-- ═══════════════════════════════════════════════════════════
+local function debugPrint(...)
+    if MODO_DEBUG then
+        print("[DEBUG]", ...)
+    end
+end
+
+debugPrint("Script iniciado. LocalPlayer:", LocalPlayer.Name)
+debugPrint("MODO_DEBUG:", MODO_DEBUG)
+debugPrint("Par configurado:", NICK_PAR)
+
+-- ═══════════════════════════════════════════════════════════
+-- VERIFICA SE É UM DOS DOIS
+-- ═══════════════════════════════════════════════════════════
+local function souEu()
+    return LocalPlayer.Name == MEU_NICK
+end
+
+local function souPar()
+    return LocalPlayer.Name == NICK_PAR
+end
+
+local function souDoCasal()
+    return souEu() or souPar()
+end
+
+-- Retorna o nick do outro (o par)
+local function nickDoOutro()
+    if souEu() then
+        return NICK_PAR
+    elseif souPar() then
+        return MEU_NICK
+    end
+    return nil
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: ENCONTRAR O PAR NO SERVIDOR
+-- ═══════════════════════════════════════════════════════════
+local function encontrarPar()
+    local nick = nickDoOutro()
+    if not nick then return nil end
+    local par = Players:FindFirstChild(nick)
+    if par then
+        debugPrint("Par encontrado:", par.Name)
+        return par
+    end
+    debugPrint("Par NÃO está no servidor:", nick)
+    return nil
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: CRIAR HIGHLIGHT (ESP)
+-- ═══════════════════════════════════════════════════════════
+local function criarHighlight(alvo)
+    if not alvo or not alvo.Character then return nil end
+    local antigo = alvo.Character:FindFirstChild("CasalHighlight")
+    if antigo then antigo:Destroy() end
+
+    local h = Instance.new("Highlight")
+    h.Name = "CasalHighlight"
+    h.Adornee = alvo.Character
+    h.FillColor = Color3.fromRGB(255, 100, 200)
+    h.FillTransparency = 0.7
+    h.OutlineColor = Color3.fromRGB(200, 100, 255)
+    h.OutlineTransparency = 0
+    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.Parent = alvo.Character
+    debugPrint("Highlight criado em:", alvo.Name)
+    return h
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: CRIAR BILLBOARD (texto em cima do avatar)
+-- ═══════════════════════════════════════════════════════════
+local function criarBillboard(alvo, texto)
+    if not alvo or not alvo.Character then return nil end
+    local head = alvo.Character:FindFirstChild("Head")
+    if not head then return nil end
+
+    local antigo = head:FindFirstChild("CasalBillboard")
+    if antigo then antigo:Destroy() end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "CasalBillboard"
+    bb.Adornee = head
+    bb.Size = UDim2.new(0, 200, 0, 50)
+    bb.StudsOffset = Vector3.new(0, 2.5, 0)
+    bb.AlwaysOnTop = true
+    bb.Parent = head
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = texto
+    label.TextColor3 = Color3.fromRGB(255, 180, 220)
+    label.TextStrokeTransparency = 0.3
+    label.TextStrokeColor3 = Color3.fromRGB(80, 0, 60)
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 22
+    label.TextWrapped = true
+    label.Parent = bb
+
+    debugPrint("Billboard criado em:", alvo.Name, "texto:", texto)
+    return bb
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: CRIAR PARTÍCULAS DE CORAÇÃO NO AVATAR
+-- ═══════════════════════════════════════════════════════════
+local function criarParticulasCoracao(alvo)
+    if not alvo or not alvo.Character then return nil end
+    local root = alvo.Character:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+
+    local antigo = root:FindFirstChild("CasalParticulas")
+    if antigo then antigo:Destroy() end
+
+    local emitter = Instance.new("ParticleEmitter")
+    emitter.Name = "CasalParticulas"
+    emitter.Texture = "rbxassetid://5028857084"
+    emitter.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 100, 200)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 180, 220)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 100, 255)),
+    })
+    emitter.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.5),
+        NumberSequenceKeypoint.new(1, 0),
+    })
+    emitter.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.3),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    emitter.Lifetime = NumberRange.new(1.5, 3)
+    emitter.Rate = 25
+    emitter.Speed = NumberRange.new(3, 6)
+    emitter.SpreadAngle = Vector2.new(180, 180)
+    emitter.Rotation = NumberRange.new(0, 360)
+    emitter.RotSpeed = NumberRange.new(-90, 90)
+    emitter.LightEmission = 0.8
+    emitter.Parent = root
+
+    debugPrint("Partículas criadas em:", alvo.Name)
+    return emitter
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: CRIAR HUD DE MENSAGEM TEMPORÁRIA
+-- ═══════════════════════════════════════════════════════════
+local HUD_GUI = nil
+local function garantirHUD()
+    if HUD_GUI and HUD_GUI.Parent then return HUD_GUI end
+    HUD_GUI = Instance.new("ScreenGui")
+    HUD_GUI.Name = "CasalHUD"
+    HUD_GUI.ResetOnSpawn = false
+    HUD_GUI.IgnoreGuiInset = true
+    HUD_GUI.Parent = CoreGui
+    return HUD_GUI
+end
+
+local function mostrarHUD(texto, duracao)
+    duracao = duracao or 3
+    local gui = garantirHUD()
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 320, 0, 60)
+    frame.Position = UDim2.new(0.5, -160, 0.12, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(60, 15, 45)
+    frame.BackgroundTransparency = 0.1
+    frame.BorderSizePixel = 0
+    frame.Parent = gui
+
+    local canto = Instance.new("UICorner")
+    canto.CornerRadius = UDim.new(0, 12)
+    canto.Parent = frame
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(255, 100, 200)
+    stroke.Thickness = 2
+    stroke.Parent = frame
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = texto
+    label.TextColor3 = Color3.fromRGB(255, 220, 240)
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 20
+    label.TextWrapped = true
+    label.Parent = frame
+
+    frame.Position = UDim2.new(0.5, -160, 0.08, 0)
+    frame.BackgroundTransparency = 1
+    TweenService:Create(frame, TweenInfo.new(0.4), {
+        Position = UDim2.new(0.5, -160, 0.12, 0),
+        BackgroundTransparency = 0.1
+    }):Play()
+
+    task.delay(duracao, function()
+        if frame and frame.Parent then
+            TweenService:Create(frame, TweenInfo.new(0.4), {
+                Position = UDim2.new(0.5, -160, 0.08, 0),
+                BackgroundTransparency = 1
+            }):Play()
+            task.wait(0.5)
+            if frame and frame.Parent then frame:Destroy() end
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: DISPARAR CHUVA DE CORAÇÕES NO PAR
+-- ═══════════════════════════════════════════════════════════
+local function chuvaDeCoracoesNoPar()
+    local par = encontrarPar()
+    if not par then
+        debugPrint("Não foi possível disparar chuva: par ausente")
+        return
+    end
+    local emitter = criarParticulasCoracao(par)
+    debugPrint("Chuva de corações disparada em:", par.Name)
+    task.delay(8, function()
+        if emitter and emitter.Parent then
+            emitter.Rate = 0
+            task.wait(3)
+            if emitter and emitter.Parent then emitter:Destroy() end
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: TOCAR ANIMAÇÃO DE ABRAÇO
+-- ═══════════════════════════════════════════════════════════
+local function tocarAnimacaoAbraco()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+    local animator = humanoid:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = humanoid
+    end
+
+    local animId = "rbxassetid://507770239"
+    pcall(function()
+        local anim = Instance.new("Animation")
+        anim.AnimationId = animId
+        local track = animator:LoadAnimation(anim)
+        track:Play()
+        debugPrint("Animação de abraço tocada")
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- ESTADO DO HUB
+-- ═══════════════════════════════════════════════════════════
+local ESP_ATIVO = true
+local CHUVA_ATIVA = false
+local PRESENTE_ABERTO = false
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: APLICAR ESP NO PAR
+-- ═══════════════════════════════════════════════════════════
+local function aplicarESPNoPar()
+    local par = encontrarPar()
+    if not par then return end
+    if not par.Character then return end
+
+    local texto = souEu() and TEXTO_NO_AVATAR_PAR or TEXTO_NO_MEU_AVATAR
+    criarHighlight(par)
+    criarBillboard(par, texto)
+    debugPrint("ESP aplicado no par:", par.Name)
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: REMOVER ESP DO PAR
+-- ═══════════════════════════════════════════════════════════
+local function removerESPDoPar()
+    local par = encontrarPar()
+    if not par or not par.Character then return end
+    local c = par.Character
+    local h = c:FindFirstChild("CasalHighlight")
+    if h then h:Destroy() end
+    local head = c:FindFirstChild("Head")
+    if head then
+        local bb = head:FindFirstChild("CasalBillboard")
+        if bb then bb:Destroy() end
+    end
+    debugPrint("ESP removido do par")
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- FUNÇÃO: ATUALIZAR ESP QUANDO PAR RESPAWNAR
+-- ═══════════════════════════════════════════════════════════
+local function monitorarPar(par)
+    if not par then return end
+    par.CharacterAdded:Connect(function(char)
+        debugPrint("Par respawnou:", par.Name)
+        task.wait(1)
+        if ESP_ATIVO then
+            aplicarESPNoPar()
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- PRESENTE VISUAL (a função original)
+-- ═══════════════════════════════════════════════════════════
+local function abrirPresente()
+    if PRESENTE_ABERTO then
+        debugPrint("Presente já está aberto")
+        return
+    end
+    PRESENTE_ABERTO = true
+
+    if CoreGui:FindFirstChild("KyraPresente") then
+        CoreGui["KyraPresente"]:Destroy()
+    end
+
+    local som = Instance.new("Sound")
+    som.SoundId = "rbxassetid://1837879082"
+    som.Volume = 0.3
+    som.Looped = true
+    som.Parent = SoundService
+    pcall(function() som:Play() end)
+
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "KyraPresente"
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.IgnoreGuiInset = true
+    ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    ScreenGui.Parent = CoreGui
+
+    local fundo = Instance.new("Frame")
+    fundo.Size = UDim2.new(1, 0, 1, 0)
+    fundo.BackgroundColor3 = Color3.fromRGB(15, 5, 25)
+    fundo.BackgroundTransparency = 0.25
+    fundo.BorderSizePixel = 0
+    fundo.Parent = ScreenGui
+
+    local titulo = Instance.new("TextLabel")
+    titulo.Size = UDim2.new(1, 0, 0, 70)
+    titulo.Position = UDim2.new(0, 0, 0.08, 0)
+    titulo.BackgroundTransparency = 1
+    titulo.Text = "💜 Para você, Kyra 💜"
+    titulo.TextColor3 = Color3.fromRGB(255, 180, 220)
+    titulo.TextStrokeTransparency = 0.4
+    titulo.TextStrokeColor3 = Color3.fromRGB(120, 0, 90)
+    titulo.Font = Enum.Font.GothamBold
+    titulo.TextSize = 34
+    titulo.Parent = ScreenGui
+
+    local subtitulo = Instance.new("TextLabel")
+    subtitulo.Size = UDim2.new(1, 0, 0, 40)
+    subtitulo.Position = UDim2.new(0, 0, 0.16, 0)
+    subtitulo.BackgroundTransparency = 1
+    subtitulo.Text = "De: Ultron 💙"
+    subtitulo.TextColor3 = Color3.fromRGB(160, 200, 255)
+    subtitulo.TextStrokeTransparency = 0.5
+    subtitulo.Font = Enum.Font.GothamMedium
+    subtitulo.TextSize = 20
+    subtitulo.Parent = ScreenGui
+
+    task.spawn(function()
+        while ScreenGui.Parent do
+            local t1 = TweenService:Create(titulo, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {TextColor3 = Color3.fromRGB(255, 100, 200)})
+            local t2 = TweenService:Create(titulo, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {TextColor3 = Color3.fromRGB(255, 220, 240)})
+            t1:Play()
+            t1.Completed:Wait()
+            t2:Play()
+            t2.Completed:Wait()
+        end
+    end)
+
+    local coracao = Instance.new("TextLabel")
+    coracao.Size = UDim2.new(0, 200, 0, 200)
+    coracao.Position = UDim2.new(0.5, -100, 0.42, -100)
+    coracao.BackgroundTransparency = 1
+    coracao.Text = "❤️"
+    coracao.TextColor3 = Color3.fromRGB(255, 50, 100)
+    coracao.Font = Enum.Font.GothamBold
+    coracao.TextSize = 140
+    coracao.Parent = ScreenGui
+
+    task.spawn(function()
+        while ScreenGui.Parent do
+            local scaleUp = TweenService:Create(coracao, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(0, 240, 0, 240), Position = UDim2.new(0.5, -120, 0.42, -120)})
+            scaleUp:Play()
+            task.wait(0.35)
+            local scaleDown = TweenService:Create(coracao, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {Size = UDim2.new(0, 200, 0, 200), Position = UDim2.new(0.5, -100, 0.42, -100)})
+            scaleDown:Play()
+            task.wait(0.45)
+        end
+    end)
+
+    local mensagem = Instance.new("TextLabel")
+    mensagem.Size = UDim2.new(0.85, 0, 0, 80)
+    mensagem.Position = UDim2.new(0.075, 0, 0.72, 0)
+    mensagem.BackgroundTransparency = 1
+    mensagem.Text = "Kyra, você é a pessoa mais especial que eu já conheci. 💖\nObrigado por estar comigo, mesmo nas horas difíceis."
+    mensagem.TextColor3 = Color3.fromRGB(255, 230, 245)
+    mensagem.TextStrokeTransparency = 0.6
+    mensagem.Font = Enum.Font.GothamMedium
+    mensagem.TextSize = 18
+    mensagem.TextWrapped = true
+    mensagem.TextTransparency = 1
+    mensagem.Parent = ScreenGui
+
+    TweenService:Create(mensagem, TweenInfo.new(2), {TextTransparency = 0}):Play()
+
+    local function criarCoracaoFlutuante()
+        local c = Instance.new("TextLabel")
+        c.Size = UDim2.new(0, 40, 0, 40)
+        c.BackgroundTransparency = 1
+        c.Text = math.random(1, 3) == 1 and "💕" or (math.random(1, 2) == 1 and "💜" or "💗")
+        c.TextColor3 = Color3.fromRGB(255, 150, 220)
+        c.Font = Enum.Font.GothamBold
+        c.TextSize = math.random(20, 40)
+        c.TextTransparency = 1
+        c.Position = UDim2.new(math.random(), 0, 1.1, 0)
+        c.Parent = ScreenGui
+        local duracao = math.random(4, 7)
+        local xFinal = math.random(-100, 100) / 100
+        TweenService:Create(c, TweenInfo.new(0.8), {TextTransparency = 0.2}):Play()
+        TweenService:Create(c, TweenInfo.new(duracao, Enum.EasingStyle.Linear), {
+            Position = UDim2.new(c.Position.X.Scale + xFinal, 0, -0.2, 0),
+            TextTransparency = 1
+        }):Play()
+        task.delay(duracao + 0.5, function()
+            if c and c.Parent then c:Destroy() end
+        end)
+    end
+
+    task.spawn(function()
+        while ScreenGui.Parent do
+            criarCoracaoFlutuante()
+            task.wait(0.35)
+        end
+    end)
+
+    local brilho = Instance.new("ImageLabel")
+    brilho.Size = UDim2.new(0, 400, 0, 400)
+    brilho.Position = UDim2.new(0.5, -200, 0.42, -200)
+    brilho.BackgroundTransparency = 1
+    brilho.Image = "rbxassetid://5028857084"
+    brilho.ImageColor3 = Color3.fromRGB(255, 100, 200)
+    brilho.ImageTransparency = 0.7
+    brilho.Parent = ScreenGui
+
+    task.spawn(function()
+        while ScreenGui.Parent do
+            TweenService:Create(brilho, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {ImageTransparency = 0.4}):Play()
+            task.wait(2)
+            TweenService:Create(brilho, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {ImageTransparency = 0.8}):Play()
+            task.wait(2)
+        end
+    end)
+
+    local botaoSair = Instance.new("TextButton")
+    botaoSair.Size = UDim2.new(0, 130, 0, 45)
+    botaoSair.Position = UDim2.new(1, -150, 1, -70)
+    botaoSair.BackgroundColor3 = Color3.fromRGB(80, 20, 60)
+    botaoSair.BorderSizePixel = 0
+    botaoSair.Text = "Sair ✖"
+    botaoSair.TextColor3 = Color3.fromRGB(255, 200, 230)
+    botaoSair.Font = Enum.Font.GothamBold
+    botaoSair.TextSize = 18
+    botaoSair.AutoButtonColor = false
+    botaoSair.Parent = ScreenGui
+
+    local canto = Instance.new("UICorner")
+    canto.CornerRadius = UDim.new(0, 10)
+    canto.Parent = botaoSair
+
+    local contorno = Instance.new("UIStroke")
+    contorno.Color = Color3.fromRGB(255, 100, 200)
+    contorno.Thickness = 1.5
+    contorno.Transparency = 0.3
+    contorno.Parent = botaoSair
+
+    botaoSair.MouseButton1Click:Connect(function()
+        pcall(function() som:Stop() som:Destroy() end)
+        ScreenGui:Destroy()
+        PRESENTE_ABERTO = false
+        debugPrint("Presente fechado")
+    end)
+
+    local frases = {
+        "Você ilumina meu mundo 💜",
+        "Sorte a minha ter você ✨",
+        "Sempre pense em mim 💙",
+        "Você é meu lugar favorito 💖",
+        "Juntos somos mais fortes 💕",
+    }
+
+    task.spawn(function()
+        task.wait(3)
+        while ScreenGui.Parent do
+            local frase = Instance.new("TextLabel")
+            frase.Size = UDim2.new(0.7, 0, 0, 35)
+            frase.Position = UDim2.new(math.random(1, 20) / 100, 0, 0.88, 0)
+            frase.BackgroundTransparency = 1
+            frase.Text = frases[math.random(1, #frases)]
+            frase.TextColor3 = Color3.fromRGB(255, 200, 240)
+            frase.TextStrokeTransparency = 0.7
+            frase.Font = Enum.Font.GothamItalic
+            frase.TextSize = 16
+            frase.TextTransparency = 1
+            frase.Parent = ScreenGui
+            TweenService:Create(frase, TweenInfo.new(1), {TextTransparency = 0}):Play()
+            task.wait(2.5)
+            TweenService:Create(frase, TweenInfo.new(1), {TextTransparency = 1}):Play()
+            task.wait(1.2)
+            if frase and frase.Parent then frase:Destroy() end
+            task.wait(math.random(2, 4))
+        end
+    end)
+
+    debugPrint("Presente aberto com sucesso")
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- MENU DO HUB (bolinha flutuante)
+-- ═══════════════════════════════════════════════════════════
+local function criarHub()
+    if CoreGui:FindFirstChild("CasalHub") then
+        CoreGui["CasalHub"]:Destroy()
+    end
+
+    local hubGui = Instance.new("ScreenGui")
+    hubGui.Name = "CasalHub"
+    hubGui.ResetOnSpawn = false
+    hubGui.IgnoreGuiInset = true
+    hubGui.DisplayOrder = 999
+    hubGui.Parent = CoreGui
+
+    local bolinha = Instance.new("TextButton")
+    bolinha.Name = "Bolinha"
+    bolinha.Size = UDim2.new(0, 55, 0, 55)
+    bolinha.Position = UDim2.new(0, 15, 0.5, -27)
+    bolinha.BackgroundColor3 = Color3.fromRGB(120, 30, 90)
+    bolinha.BorderSizePixel = 0
+    bolinha.Text = "💜"
+    bolinha.TextColor3 = Color3.fromRGB(255, 200, 230)
+    bolinha.Font = Enum.Font.GothamBold
+    bolinha.TextSize = 28
+    bolinha.AutoButtonColor = false
+    bolinha.Parent = hubGui
+
+    local cantoBol = Instance.new("UICorner")
+    cantoBol.CornerRadius = UDim.new(1, 0)
+    cantoBol.Parent = bolinha
+
+    local strokeBol = Instance.new("UIStroke")
+    strokeBol.Color = Color3.fromRGB(255, 100, 200)
+    strokeBol.Thickness = 2
+    strokeBol.Parent = bolinha
+
+    local menu = Instance.new("Frame")
+    menu.Name = "Menu"
+    menu.Size = UDim2.new(0, 250, 0, 320)
+    menu.Position = UDim2.new(0, 80, 0.5, -160)
+    menu.BackgroundColor3 = Color3.fromRGB(30, 10, 40)
+    menu.BackgroundTransparency = 0.05
+    menu.BorderSizePixel = 0
+    menu.Visible = false
+    menu.Parent = hubGui
+
+    local cantoMenu = Instance.new("UICorner")
+    cantoMenu.CornerRadius = UDim.new(0, 14)
+    cantoMenu.Parent = menu
+
+    local strokeMenu = Instance.new("UIStroke")
+    strokeMenu.Color = Color3.fromRGB(255, 100, 200)
+    strokeMenu.Thickness = 2
+    strokeMenu.Parent = menu
+
+    local tituloMenu = Instance.new("TextLabel")
+    tituloMenu.Size = UDim2.new(1, 0, 0, 40)
+    tituloMenu.Position = UDim2.new(0, 0, 0, 5)
+    tituloMenu.BackgroundTransparency = 1
+    tituloMenu.Text = "💜 Hub do Casal 💜"
+    tituloMenu.TextColor3 = Color3.fromRGB(255, 200, 230)
+    tituloMenu.Font = Enum.Font.GothamBold
+    tituloMenu.TextSize = 18
+    tituloMenu.Parent = menu
+
+    local function criarBotaoMenu(texto, yPos, callback)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0.9, 0, 0, 45)
+        btn.Position = UDim2.new(0.05, 0, 0, yPos)
+        btn.BackgroundColor3 = Color3.fromRGB(80, 20, 60)
+        btn.BorderSizePixel = 0
+        btn.Text = texto
+        btn.TextColor3 = Color3.fromRGB(255, 220, 240)
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 14
+        btn.AutoButtonColor = false
+        btn.Parent = menu
+
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0, 8)
+        c.Parent = btn
+
+        local s = Instance.new("UIStroke")
+        s.Color = Color3.fromRGB(255, 100, 200)
+        s.Thickness = 1.5
+        s.Transparency = 0.4
+        s.Parent = btn
+
+        btn.MouseEnter:Connect(function()
+            TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(120, 30, 90)}):Play()
+        end)
+        btn.MouseLeave:Connect(function()
+            TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(80, 20, 60)}):Play()
+        end)
+        btn.MouseButton1Click:Connect(function()
+            debugPrint("Botão clicado:", texto)
+            callback()
+        end)
+        return btn
+    end
+
+    criarBotaoMenu("💗 ESP de Coração", 55, function()
+        ESP_ATIVO = not ESP_ATIVO
+        if ESP_ATIVO then
+            aplicarESPNoPar()
+            mostrarHUD("ESP de Coração ATIVADO 💗", 2)
+        else
+            removerESPDoPar()
+            mostrarHUD("ESP de Coração DESATIVADO", 2)
+        end
+    end)
+
+    criarBotaoMenu("💕 Chuva de Corações", 110, function()
+        CHUVA_ATIVA = true
+        chuvaDeCoracoesNoPar()
+        mostrarHUD("Chuva de Corações disparada! 💕", 2)
+    end)
+
+    criarBotaoMenu("💝 Abrir Presente", 165, function()
+        abrirPresente()
+    end)
+
+    criarBotaoMenu("🚪 Fechar / Desativar", 220, function()
+        debugPrint("Fechando Hub...")
+        ESP_ATIVO = false
+        CHUVA_ATIVA = false
+        removerESPDoPar()
+        local par = encontrarPar()
+        if par and par.Character then
+            local root = par.Character:FindFirstChild("HumanoidRootPart")
+            if root then
+                local p = root:FindFirstChild("CasalParticulas")
+                if p then p:Destroy() end
+            end
+        end
+        if CoreGui:FindFirstChild("KyraPresente") then
+            CoreGui["KyraPresente"]:Destroy()
+        end
+        PRESENTE_ABERTO = false
+        hubGui:Destroy()
+        debugPrint("Hub fechado")
+    end)
+
+    local fecharMenu = Instance.new("TextButton")
+    fecharMenu.Size = UDim2.new(0, 30, 0, 30)
+    fecharMenu.Position = UDim2.new(1, -35, 0, 5)
+    fecharMenu.BackgroundColor3 = Color3.fromRGB(120, 30, 60)
+    fecharMenu.BorderSizePixel = 0
+    fecharMenu.Text = "✖"
+    fecharMenu.TextColor3 = Color3.fromRGB(255, 200, 230)
+    fecharMenu.Font = Enum.Font.GothamBold
+    fecharMenu.TextSize = 16
+    fecharMenu.Parent = menu
+
+    local cantoX = Instance.new("UICorner")
+    cantoX.CornerRadius = UDim.new(1, 0)
+    cantoX.Parent = fecharMenu
+
+    fecharMenu.MouseButton1Click:Connect(function()
+        menu.Visible = false
+        debugPrint("Menu fechado")
+    end)
+
+    local menuAberto = false
+    bolinha.MouseButton1Click:Connect(function()
+        menuAberto = not menuAberto
+        menu.Visible = menuAberto
+        debugPrint("Menu:", menuAberto and "aberto" or "fechado")
+    end)
+
+    task.spawn(function()
+        while hubGui.Parent do
+            TweenService:Create(bolinha, TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0, 12, 0.5, -30)}):Play()
+            task.wait(1)
+            TweenService:Create(bolinha, TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Size = UDim2.new(0, 55, 0, 55), Position = UDim2.new(0, 15, 0.5, -27)}):Play()
+            task.wait(1)
+        end
+    end)
+
+    return hubGui
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- DETECÇÃO DE CHAT
+-- ═══════════════════════════════════════════════════════════
+local function configurarChat()
+    LocalPlayer.Chatted:Connect(function(msg)
+        local msgLower = msg:lower()
+        debugPrint("Chat detectado (LocalPlayer):", msg)
+
+        if msgLower:find("мой мармелад") then
+            debugPrint("Frase do par detectada! Disparando chuva...")
+            chuvaDeCoracoesNoPar()
+            mostrarHUD("Abraço virtual recebido 💜", 3)
+        elseif msgLower:find("my man") then
+            debugPrint("Sua frase detectada! Disparando chuva...")
+            chuvaDeCoracoesNoPar()
+            mostrarHUD("Abraço virtual recebido 💜", 3)
+        elseif msgLower:find(":abraçar") or msgLower:find(":abracar") then
+            debugPrint("Comando de abraço detectado!")
+            tocarAnimacaoAbraco()
+            mostrarHUD("Abraço enviado! 🤗", 3)
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- INICIALIZAÇÃO DO HUB
+-- ═══════════════════════════════════════════════════════════
+local function iniciarHub()
+    debugPrint("Iniciando Hub...")
+
+    task.wait(1)
+    if ESP_ATIVO then
+        aplicarESPNoPar()
+    end
+
+    local par = encontrarPar()
+    if par then
+        monitorarPar(par)
+    end
+
+    Players.PlayerAdded:Connect(function(p)
+        debugPrint("Jogador entrou:", p.Name)
+        if p.Name == nickDoOutro() then
+            debugPrint("Par entrou no servidor!")
+            task.wait(1)
+            monitorarPar(p)
+            if ESP_ATIVO then aplicarESPNoPar() end
+            mostrarHUD("Seu par entrou no servidor 💜", 3)
+        end
+    end)
+
+    Players.PlayerRemoving:Connect(function(p)
+        if p.Name == nickDoOutro() then
+            debugPrint("Par saiu do servidor")
+            mostrarHUD("Seu par saiu do servidor 😢", 3)
+        end
+    end)
+
+    configurarChat()
+
+    debugPrint("Hub iniciado com sucesso!")
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- PONTO DE ENTRADA
+-- ═══════════════════════════════════════════════════════════
+if souDoCasal() then
+    debugPrint("✅ LocalPlayer reconhecido como do casal:", LocalPlayer.Name)
+    criarHub()
+    iniciarHub()
+else
+    debugPrint("⚠️ LocalPlayer NÃO é do casal:", LocalPlayer.Name)
+    debugPrint("Mostrando presente visual padrão como fallback...")
+    abrirPresente()
+end
