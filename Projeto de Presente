@@ -353,7 +353,7 @@ local function monitorarPar(par)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- PRESENTE VISUAL (a função original)
+-- PRESENTE VISUAL (versão com carrossel de mensagens)
 -- ═══════════════════════════════════════════════════════════
 local function abrirPresente()
     if PRESENTE_ABERTO then
@@ -380,6 +380,7 @@ local function abrirPresente()
     ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     ScreenGui.Parent = CoreGui
 
+    -- Fundo escuro
     local fundo = Instance.new("Frame")
     fundo.Size = UDim2.new(1, 0, 1, 0)
     fundo.BackgroundColor3 = Color3.fromRGB(15, 5, 25)
@@ -387,29 +388,32 @@ local function abrirPresente()
     fundo.BorderSizePixel = 0
     fundo.Parent = ScreenGui
 
+    -- Título
     local titulo = Instance.new("TextLabel")
     titulo.Size = UDim2.new(1, 0, 0, 70)
     titulo.Position = UDim2.new(0, 0, 0.08, 0)
     titulo.BackgroundTransparency = 1
-    titulo.Text = "💜 Para você, Kyra 💜"
+    titulo.Text = "💜 Kyra, isso é pra você 💜"
     titulo.TextColor3 = Color3.fromRGB(255, 180, 220)
     titulo.TextStrokeTransparency = 0.4
     titulo.TextStrokeColor3 = Color3.fromRGB(120, 0, 90)
     titulo.Font = Enum.Font.GothamBold
-    titulo.TextSize = 34
+    titulo.TextSize = 30
     titulo.Parent = ScreenGui
 
+    -- Subtítulo
     local subtitulo = Instance.new("TextLabel")
     subtitulo.Size = UDim2.new(1, 0, 0, 40)
     subtitulo.Position = UDim2.new(0, 0, 0.16, 0)
     subtitulo.BackgroundTransparency = 1
-    subtitulo.Text = "De: Ultron 💙"
+    subtitulo.Text = "Do seu Ultron 💙"
     subtitulo.TextColor3 = Color3.fromRGB(160, 200, 255)
     subtitulo.TextStrokeTransparency = 0.5
     subtitulo.Font = Enum.Font.GothamMedium
     subtitulo.TextSize = 20
     subtitulo.Parent = ScreenGui
 
+    -- Animação de pulso no título
     task.spawn(function()
         while ScreenGui.Parent do
             local t1 = TweenService:Create(titulo, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {TextColor3 = Color3.fromRGB(255, 100, 200)})
@@ -421,9 +425,10 @@ local function abrirPresente()
         end
     end)
 
+    -- Coração central
     local coracao = Instance.new("TextLabel")
     coracao.Size = UDim2.new(0, 200, 0, 200)
-    coracao.Position = UDim2.new(0.5, -100, 0.42, -100)
+    coracao.Position = UDim2.new(0.5, -100, 0.30, -100)
     coracao.BackgroundTransparency = 1
     coracao.Text = "❤️"
     coracao.TextColor3 = Color3.fromRGB(255, 50, 100)
@@ -433,30 +438,243 @@ local function abrirPresente()
 
     task.spawn(function()
         while ScreenGui.Parent do
-            local scaleUp = TweenService:Create(coracao, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(0, 240, 0, 240), Position = UDim2.new(0.5, -120, 0.42, -120)})
+            local scaleUp = TweenService:Create(coracao, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(0, 240, 0, 240), Position = UDim2.new(0.5, -120, 0.30, -120)})
             scaleUp:Play()
             task.wait(0.35)
-            local scaleDown = TweenService:Create(coracao, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {Size = UDim2.new(0, 200, 0, 200), Position = UDim2.new(0.5, -100, 0.42, -100)})
+            local scaleDown = TweenService:Create(coracao, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {Size = UDim2.new(0, 200, 0, 200), Position = UDim2.new(0.5, -100, 0.30, -100)})
             scaleDown:Play()
             task.wait(0.45)
         end
     end)
 
+    -- Brilho ao redor do coração
+    local brilho = Instance.new("ImageLabel")
+    brilho.Size = UDim2.new(0, 400, 0, 400)
+    brilho.Position = UDim2.new(0.5, -200, 0.30, -200)
+    brilho.BackgroundTransparency = 1
+    brilho.Image = "rbxassetid://5028857084"
+    brilho.ImageColor3 = Color3.fromRGB(255, 100, 200)
+    brilho.ImageTransparency = 0.7
+    brilho.Parent = ScreenGui
+
+    task.spawn(function()
+        while ScreenGui.Parent do
+            TweenService:Create(brilho, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {ImageTransparency = 0.4}):Play()
+            task.wait(2)
+            TweenService:Create(brilho, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {ImageTransparency = 0.8}):Play()
+            task.wait(2)
+        end
+    end)
+
+    -- ═══════════════════════════════════════════════════════
+    -- CARROSSEL DE MENSAGENS
+    -- ═══════════════════════════════════════════════════════
+    local mensagens = {
+        "Meu dia só começa quando você aparece 💜",
+        "A primeira coisa que faço ao entrar em qualquer mapa é ver se você tá online 💖",
+        "200 linhas só de código e nem uma explica o quanto eu gosto de você ✨",
+        "Ты Моя девочка 💕",
+    }
+    local indiceAtual = 1
+    local finalizado = false
+
+    -- Container da mensagem
+    local msgContainer = Instance.new("Frame")
+    msgContainer.Size = UDim2.new(0.85, 0, 0, 120)
+    msgContainer.Position = UDim2.new(0.075, 0, 0.62, 0)
+    msgContainer.BackgroundColor3 = Color3.fromRGB(40, 10, 55)
+    msgContainer.BackgroundTransparency = 0.35
+    msgContainer.BorderSizePixel = 0
+    msgContainer.Parent = ScreenGui
+
+    local cantoMsg = Instance.new("UICorner")
+    cantoMsg.CornerRadius = UDim.new(0, 14)
+    cantoMsg.Parent = msgContainer
+
+    local strokeMsg = Instance.new("UIStroke")
+    strokeMsg.Color = Color3.fromRGB(255, 100, 200)
+    strokeMsg.Thickness = 1.5
+    strokeMsg.Transparency = 0.4
+    strokeMsg.Parent = msgContainer
+
     local mensagem = Instance.new("TextLabel")
-    mensagem.Size = UDim2.new(0.85, 0, 0, 80)
-    mensagem.Position = UDim2.new(0.075, 0, 0.72, 0)
+    mensagem.Size = UDim2.new(0.85, 0, 1, 0)
+    mensagem.Position = UDim2.new(0.075, 0, 0, 0)
     mensagem.BackgroundTransparency = 1
-    mensagem.Text = "Kyra, você é a pessoa mais especial que eu já conheci. 💖\nObrigado por estar comigo, mesmo nas horas difíceis."
+    mensagem.Text = mensagens[indiceAtual]
     mensagem.TextColor3 = Color3.fromRGB(255, 230, 245)
     mensagem.TextStrokeTransparency = 0.6
     mensagem.Font = Enum.Font.GothamMedium
     mensagem.TextSize = 18
     mensagem.TextWrapped = true
-    mensagem.TextTransparency = 1
-    mensagem.Parent = ScreenGui
+    mensagem.TextTransparency = 0
+    mensagem.Parent = msgContainer
 
-    TweenService:Create(mensagem, TweenInfo.new(2), {TextTransparency = 0}):Play()
+    -- Indicador de página (bolinhas)
+    local indicador = Instance.new("Frame")
+    indicador.Size = UDim2.new(0, 120, 0, 20)
+    indicador.Position = UDim2.new(0.5, -60, 1, 6)
+    indicador.BackgroundTransparency = 1
+    indicador.Parent = msgContainer
 
+    local bolinhas = {}
+    for i = 1, #mensagens do
+        local bolinha = Instance.new("Frame")
+        bolinha.Size = UDim2.new(0, 8, 0, 8)
+        bolinha.Position = UDim2.new(0, (i - 1) * 18, 0.5, -4)
+        bolinha.BackgroundColor3 = (i == 1) and Color3.fromRGB(255, 100, 200) or Color3.fromRGB(100, 50, 90)
+        bolinha.BorderSizePixel = 0
+        bolinha.Parent = indicador
+        local cb = Instance.new("UICorner")
+        cb.CornerRadius = UDim.new(1, 0)
+        cb.Parent = bolinha
+        bolinhas[i] = bolinha
+    end
+
+    local function atualizarIndicador()
+        for i, b in ipairs(bolinhas) do
+            b.BackgroundColor3 = (i == indiceAtual) and Color3.fromRGB(255, 100, 200) or Color3.fromRGB(100, 50, 90)
+        end
+    end
+
+    local function trocarMensagem(novoIndice)
+        TweenService:Create(mensagem, TweenInfo.new(0.25), {TextTransparency = 1}):Play()
+        task.wait(0.25)
+        mensagem.Text = mensagens[novoIndice]
+        indiceAtual = novoIndice
+        atualizarIndicador()
+        TweenService:Create(mensagem, TweenInfo.new(0.25), {TextTransparency = 0}):Play()
+    end
+
+    -- Seta esquerda
+    local setaEsq = Instance.new("TextButton")
+    setaEsq.Size = UDim2.new(0, 45, 0, 45)
+    setaEsq.Position = UDim2.new(0, 5, 0.5, -22)
+    setaEsq.BackgroundColor3 = Color3.fromRGB(80, 20, 60)
+    setaEsq.BackgroundTransparency = 0.2
+    setaEsq.BorderSizePixel = 0
+    setaEsq.Text = "◀"
+    setaEsq.TextColor3 = Color3.fromRGB(255, 200, 230)
+    setaEsq.Font = Enum.Font.GothamBold
+    setaEsq.TextSize = 24
+    setaEsq.AutoButtonColor = false
+    setaEsq.Parent = msgContainer
+
+    local cantoSetaE = Instance.new("UICorner")
+    cantoSetaE.CornerRadius = UDim.new(1, 0)
+    cantoSetaE.Parent = setaEsq
+
+    local strokeSetaE = Instance.new("UIStroke")
+    strokeSetaE.Color = Color3.fromRGB(255, 100, 200)
+    strokeSetaE.Thickness = 1.5
+    strokeSetaE.Transparency = 0.5
+    strokeSetaE.Parent = setaEsq
+
+    -- Seta direita
+    local setaDir = Instance.new("TextButton")
+    setaDir.Size = UDim2.new(0, 45, 0, 45)
+    setaDir.Position = UDim2.new(1, -50, 0.5, -22)
+    setaDir.BackgroundColor3 = Color3.fromRGB(80, 20, 60)
+    setaDir.BackgroundTransparency = 0.2
+    setaDir.BorderSizePixel = 0
+    setaDir.Text = "▶"
+    setaDir.TextColor3 = Color3.fromRGB(255, 200, 230)
+    setaDir.Font = Enum.Font.GothamBold
+    setaDir.TextSize = 24
+    setaDir.AutoButtonColor = false
+    setaDir.Parent = msgContainer
+
+    local cantoSetaD = Instance.new("UICorner")
+    cantoSetaD.CornerRadius = UDim.new(1, 0)
+    cantoSetaD.Parent = setaDir
+
+    local strokeSetaD = Instance.new("UIStroke")
+    strokeSetaD.Color = Color3.fromRGB(255, 100, 200)
+    strokeSetaD.Thickness = 1.5
+    strokeSetaD.Transparency = 0.5
+    strokeSetaD.Parent = setaDir
+
+    -- Hover das setas
+    setaEsq.MouseEnter:Connect(function()
+        TweenService:Create(setaEsq, TweenInfo.new(0.15), {BackgroundTransparency = 0}):Play()
+    end)
+    setaEsq.MouseLeave:Connect(function()
+        TweenService:Create(setaEsq, TweenInfo.new(0.15), {BackgroundTransparency = 0.2}):Play()
+    end)
+    setaDir.MouseEnter:Connect(function()
+        TweenService:Create(setaDir, TweenInfo.new(0.15), {BackgroundTransparency = 0}):Play()
+    end)
+    setaDir.MouseLeave:Connect(function()
+        TweenService:Create(setaDir, TweenInfo.new(0.15), {BackgroundTransparency = 0.2}):Play()
+    end)
+
+    -- Função de finalizar (mostra "спасибо" e some)
+    local function finalizar()
+        if finalizado then return end
+        finalizado = true
+        debugPrint("Carrossel finalizado - mostrando спасибо")
+
+        TweenService:Create(msgContainer, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+        TweenService:Create(mensagem, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
+        TweenService:Create(setaEsq, TweenInfo.new(0.4), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+        TweenService:Create(setaDir, TweenInfo.new(0.4), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+        for _, b in ipairs(bolinhas) do
+            TweenService:Create(b, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+        end
+
+        task.wait(0.5)
+
+        local obrigado = Instance.new("TextLabel")
+        obrigado.Size = UDim2.new(0.8, 0, 0, 120)
+        obrigado.Position = UDim2.new(0.1, 0, 0.55, 0)
+        obrigado.BackgroundTransparency = 1
+        obrigado.Text = "спасибо 💜"
+        obrigado.TextColor3 = Color3.fromRGB(255, 180, 220)
+        obrigado.TextStrokeTransparency = 0.3
+        obrigado.TextStrokeColor3 = Color3.fromRGB(120, 0, 90)
+        obrigado.Font = Enum.Font.GothamBold
+        obrigado.TextSize = 48
+        obrigado.TextTransparency = 1
+        obrigado.Parent = ScreenGui
+
+        TweenService:Create(obrigado, TweenInfo.new(0.8), {TextTransparency = 0}):Play()
+        task.wait(0.8)
+
+        TweenService:Create(obrigado, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {TextSize = 60}):Play()
+        task.wait(0.5)
+        TweenService:Create(obrigado, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {TextSize = 48}):Play()
+        task.wait(2)
+
+        TweenService:Create(obrigado, TweenInfo.new(1), {TextTransparency = 1}):Play()
+        task.wait(1)
+
+        pcall(function() som:Stop() som:Destroy() end)
+        ScreenGui:Destroy()
+        PRESENTE_ABERTO = false
+        debugPrint("Presente fechado automaticamente após спасибо")
+    end
+
+    -- Clique na seta direita (avançar)
+    setaDir.MouseButton1Click:Connect(function()
+        if finalizado then return end
+        if indiceAtual < #mensagens then
+            trocarMensagem(indiceAtual + 1)
+        else
+            finalizar()
+        end
+    end)
+
+    -- Clique na seta esquerda (voltar)
+    setaEsq.MouseButton1Click:Connect(function()
+        if finalizado then return end
+        if indiceAtual > 1 then
+            trocarMensagem(indiceAtual - 1)
+        end
+    end)
+
+    -- ═══════════════════════════════════════════════════════
+    -- PARTÍCULAS DE CORAÇÕES FLUTUANDO
+    -- ═══════════════════════════════════════════════════════
     local function criarCoracaoFlutuante()
         local c = Instance.new("TextLabel")
         c.Size = UDim2.new(0, 40, 0, 40)
@@ -487,24 +705,9 @@ local function abrirPresente()
         end
     end)
 
-    local brilho = Instance.new("ImageLabel")
-    brilho.Size = UDim2.new(0, 400, 0, 400)
-    brilho.Position = UDim2.new(0.5, -200, 0.42, -200)
-    brilho.BackgroundTransparency = 1
-    brilho.Image = "rbxassetid://5028857084"
-    brilho.ImageColor3 = Color3.fromRGB(255, 100, 200)
-    brilho.ImageTransparency = 0.7
-    brilho.Parent = ScreenGui
-
-    task.spawn(function()
-        while ScreenGui.Parent do
-            TweenService:Create(brilho, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {ImageTransparency = 0.4}):Play()
-            task.wait(2)
-            TweenService:Create(brilho, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {ImageTransparency = 0.8}):Play()
-            task.wait(2)
-        end
-    end)
-
+    -- ═══════════════════════════════════════════════════════
+    -- BOTÃO DE SAIR
+    -- ═══════════════════════════════════════════════════════
     local botaoSair = Instance.new("TextButton")
     botaoSair.Size = UDim2.new(0, 130, 0, 45)
     botaoSair.Position = UDim2.new(1, -150, 1, -70)
@@ -527,45 +730,21 @@ local function abrirPresente()
     contorno.Transparency = 0.3
     contorno.Parent = botaoSair
 
+    botaoSair.MouseEnter:Connect(function()
+        TweenService:Create(botaoSair, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(120, 30, 90)}):Play()
+    end)
+    botaoSair.MouseLeave:Connect(function()
+        TweenService:Create(botaoSair, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(80, 20, 60)}):Play()
+    end)
+
     botaoSair.MouseButton1Click:Connect(function()
         pcall(function() som:Stop() som:Destroy() end)
         ScreenGui:Destroy()
         PRESENTE_ABERTO = false
-        debugPrint("Presente fechado")
+        debugPrint("Presente fechado manualmente")
     end)
 
-    local frases = {
-        "Você ilumina meu mundo 💜",
-        "Sorte a minha ter você ✨",
-        "Sempre pense em mim 💙",
-        "Você é meu lugar favorito 💖",
-        "Juntos somos mais fortes 💕",
-    }
-
-    task.spawn(function()
-        task.wait(3)
-        while ScreenGui.Parent do
-            local frase = Instance.new("TextLabel")
-            frase.Size = UDim2.new(0.7, 0, 0, 35)
-            frase.Position = UDim2.new(math.random(1, 20) / 100, 0, 0.88, 0)
-            frase.BackgroundTransparency = 1
-            frase.Text = frases[math.random(1, #frases)]
-            frase.TextColor3 = Color3.fromRGB(255, 200, 240)
-            frase.TextStrokeTransparency = 0.7
-            frase.Font = Enum.Font.GothamItalic
-            frase.TextSize = 16
-            frase.TextTransparency = 1
-            frase.Parent = ScreenGui
-            TweenService:Create(frase, TweenInfo.new(1), {TextTransparency = 0}):Play()
-            task.wait(2.5)
-            TweenService:Create(frase, TweenInfo.new(1), {TextTransparency = 1}):Play()
-            task.wait(1.2)
-            if frase and frase.Parent then frase:Destroy() end
-            task.wait(math.random(2, 4))
-        end
-    end)
-
-    debugPrint("Presente aberto com sucesso")
+    debugPrint("Presente aberto com carrossel de mensagens")
 end
 
 -- ═══════════════════════════════════════════════════════════
