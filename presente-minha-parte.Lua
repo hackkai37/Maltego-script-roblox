@@ -1,11 +1,12 @@
 --[[
     ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - V7.3 (HEADSIT INSTANTÂNEO + GRAVIDADE 0) 💜
+    💜 HUB DE CASAL - V7.4 (FLORES 3D REAIS + BALÃO) 💜
     ═══════════════════════════════════════════════════════════
-    - Headsit colando instantaneamente na cabeça (RenderStepped)
-    - Gravidade 0 enquanto sentado, reseta ao pular
-    - Flores caindo com EMOJI (SurfaceGui) + Tools no backpack
-    - Abraço com puxão estilo FE R6 Hug (Heartbeat)
+    - Rosa (Sakura) 3D: Mesh 17640172681
+    - Tulipa 3D: Mesh 17640172661
+    - Balão de Coração bônus: Mesh 146063878
+    - Headsit instantâneo + gravidade 0
+    - Abraço com puxão FE R6 Hug
     ═══════════════════════════════════════════════════════════
 ]]
 
@@ -37,9 +38,18 @@ local ABRACO_IDS = {
     "rbxassetid://225975820",
 }
 
--- 🌸 Cores das flores
-local COR_SAKURA = Color3.fromRGB(255, 180, 210)
-local COR_TULIPA = Color3.fromRGB(255, 140, 80)
+-- 🌸 IDs 3D das flores (extraídos do inventário)
+local MESH_ROSA = "rbxassetid://17640172681"
+local TEXTURE_ROSA = "rbxassetid://17640172677"
+local COLORMAP_ROSA = "rbxassetid://17640198315"
+
+local MESH_TULIPA = "rbxassetid://17640172661"
+local TEXTURE_TULIPA = "rbxassetid://17640172677"
+local COLORMAP_TULIPA = "rbxassetid://17640198315"
+
+-- 🎈 Balão de Coração bônus
+local MESH_BALAO = "rbxassetid://146063878"
+local TEXTURE_BALAO = "rbxassetid://146063910"
 
 -- 🌸 Configurações das flores caindo
 local RAIO_MIN_FLOR = 5
@@ -258,45 +268,42 @@ local function criarBillboard(alvo, texto)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- 🌸 FLORES CAINDO (EMOJI via SurfaceGui)
+-- 🌸 FLORES 3D CAINDO (MeshParts reais)
 -- ═══════════════════════════════════════════════════════════
 local FLOR_EQUIPADA = nil
 local FLOR_LOOP_ATIVO = false
 local FLORES_NO_CHAO = {}
 
-local EMOJI_FLOR = {
-    sakura = "🌸",
-    tulipa = "🌷",
-}
+local function criarFlor3D(tipo, posicao, alturaQueda)
+    local meshId, textureId, colorMapId
 
-local function criarFlorPart(tipo, posicao, alturaQueda)
-    local parte = Instance.new("Part")
+    if tipo == "sakura" then
+        meshId = MESH_ROSA
+        textureId = TEXTURE_ROSA
+        colorMapId = COLORMAP_ROSA
+    else
+        meshId = MESH_TULIPA
+        textureId = TEXTURE_TULIPA
+        colorMapId = COLORMAP_TULIPA
+    end
+
+    local parte = Instance.new("MeshPart")
     parte.Name = "CasalFlor_" .. tipo
+    parte.MeshId = meshId
+    parte.TextureID = textureId
     parte.Size = Vector3.new(TAMANHO_FLOR, TAMANHO_FLOR, TAMANHO_FLOR)
     parte.Anchored = true
     parte.CanCollide = false
     parte.Material = Enum.Material.SmoothPlastic
-    parte.Color = Color3.fromRGB(255, 200, 220)
-    parte.Transparency = 1
     parte.CFrame = CFrame.new(posicao + Vector3.new(0, alturaQueda or 30, 0))
     parte.Parent = Workspace
 
-    local sg = Instance.new("SurfaceGui")
-    sg.Face = Enum.NormalId.Top
-    sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-    sg.PixelsPerStud = 100
-    sg.Parent = parte
+    -- SurfaceAppearance (se quiser ColorMap/NormalMap)
+    local sa = Instance.new("SurfaceAppearance")
+    sa.ColorMap = colorMapId
+    sa.Parent = parte
 
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, 0, 1, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = EMOJI_FLOR[tipo] or "🌸"
-    lbl.TextColor3 = (tipo == "sakura") and COR_SAKURA or COR_TULIPA
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 40
-    lbl.TextScaled = true
-    lbl.Parent = sg
-
+    -- Tween de queda
     local alvoPos = posicao + Vector3.new(0, TAMANHO_FLOR/2, 0)
     local tweenInfo = TweenInfo.new(TEMPO_QUEDA_FLOR, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
     local tween = TweenService:Create(parte, tweenInfo, { CFrame = CFrame.new(alvoPos) })
@@ -329,7 +336,7 @@ local function spawnarFloresEmVolta(alvo, tipo)
         end
 
         task.spawn(function()
-            criarFlorPart(tipo, posicao, 30 + math.random(0, 10))
+            criarFlor3D(tipo, posicao, 30 + math.random(0, 10))
         end)
 
         task.wait(0.2)
@@ -386,7 +393,71 @@ task.spawn(function()
 end)
 
 -- ═══════════════════════════════════════════════════════════
--- 🌸 TOOLS NO BACKPACK
+-- 🎈 BALÃO DE CORAÇÃO BÔNUS (flutua do lado do avatar)
+-- ═══════════════════════════════════════════════════════════
+local BALAO_ATIVO = false
+
+local function criarBalaoNoAvatar(alvo)
+    if not alvo or not alvo.Character then return end
+    local hrp = alvo.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    -- Remove balão anterior se existir
+    local antigo = hrp:FindFirstChild("CasalBalao")
+    if antigo then antigo:Destroy() end
+
+    local balao = Instance.new("Part")
+    balao.Name = "CasalBalao"
+    balao.Size = Vector3.new(1, 1, 1)
+    balao.Anchored = true
+    balao.CanCollide = false
+    balao.Transparency = 0
+    balao.Material = Enum.Material.SmoothPlastic
+    balao.CFrame = hrp.CFrame * CFrame.new(2, 2, 0)
+    balao.Parent = alvo.Character
+
+    local mesh = Instance.new("SpecialMesh")
+    mesh.MeshId = MESH_BALAO
+    mesh.TextureId = TEXTURE_BALAO
+    mesh.Scale = Vector3.new(1, 1, 1)
+    mesh.Parent = balao
+
+    -- Flutua do lado do avatar
+    task.spawn(function()
+        while balao.Parent and BALAO_ATIVO do
+            local r = alvo.Character and alvo.Character:FindFirstChild("HumanoidRootPart")
+            if r then
+                local t = tick()
+                local offset = Vector3.new(2, 2 + math.sin(t * 2) * 0.3, 0)
+                balao.CFrame = r.CFrame * CFrame.new(offset)
+            else
+                break
+            end
+            RunService.Heartbeat:Wait()
+        end
+    end)
+end
+
+local function iniciarBalao()
+    BALAO_ATIVO = true
+    local par = encontrarPar()
+    criarBalaoNoAvatar(LocalPlayer)
+    if par then criarBalaoNoAvatar(par) end
+end
+
+local function pararBalao()
+    BALAO_ATIVO = false
+    local antigo = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("CasalBalao")
+    if antigo then antigo:Destroy() end
+    local par = encontrarPar()
+    if par and par.Character then
+        local a = par.Character:FindFirstChild("CasalBalao")
+        if a then a:Destroy() end
+    end
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- 🌸 TOOLS NO BACKPACK (Sakura, Tulipa, Balão)
 -- ═══════════════════════════════════════════════════════════
 local function criarToolFlor(tipo, nome)
     local backpack = LocalPlayer:FindFirstChild("Backpack")
@@ -436,9 +507,54 @@ local function criarToolFlor(tipo, nome)
     end
 end
 
+local function criarToolBalao()
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local char = LocalPlayer.Character
+
+    if backpack then
+        local antiga = backpack:FindFirstChild("Balao")
+        if antiga then antiga:Destroy() end
+    end
+    if char then
+        local antiga = char:FindFirstChild("Balao")
+        if antiga then antiga:Destroy() end
+    end
+
+    local tool = Instance.new("Tool")
+    tool.Name = "Balao"
+    tool.RequiresHandle = true
+    tool.CanBeDropped = false
+    tool.ToolTip = "Equipar Balao de Coração"
+
+    local handle = Instance.new("Part")
+    handle.Name = "Handle"
+    handle.Size = Vector3.new(0.1, 0.1, 0.1)
+    handle.Transparency = 1
+    handle.CanCollide = false
+    handle.Anchored = false
+    handle.Massless = true
+    handle.Parent = tool
+
+    tool.Equipped:Connect(function()
+        iniciarBalao()
+        mostrarHUD("🎈 Balão ativado!", 2)
+    end)
+
+    tool.Unequipped:Connect(function()
+        pararBalao()
+    end)
+
+    if backpack then
+        tool.Parent = backpack
+    elseif char then
+        tool.Parent = char
+    end
+end
+
 local function criarTodasAsTools()
     criarToolFlor("sakura", "Sakura")
     criarToolFlor("tulipa", "Tulipa")
+    criarToolBalao()
 end
 
 -- ═══════════════════════════════════════════════════════════
@@ -680,9 +796,7 @@ local function pararHeadsit()
     if hrp then hrp.Anchored = false end
     local humanoid = char:FindFirstChildOfClass("Humanoid")
     if humanoid and GRAVIDADE_ORIGINAL then
-        pcall(function()
-            Workspace.Gravity = GRAVIDADE_ORIGINAL
-        end)
+        pcall(function() Workspace.Gravity = GRAVIDADE_ORIGINAL end)
         GRAVIDADE_ORIGINAL = nil
     end
     pararAnimacoes(LocalPlayer)
@@ -700,11 +814,9 @@ local function iniciarHeadsit()
     HEADSIT_ATIVO = true
     tocarAnimacao(LocalPlayer, {ID_ANIM_HEADSIT})
 
-    -- Salva a gravidade original e zera
     GRAVIDADE_ORIGINAL = Workspace.Gravity
     pcall(function() Workspace.Gravity = 0 end)
 
-    -- Detecta pulo pra voltar a gravidade
     local char = LocalPlayer.Character
     if char then
         local humanoid = char:FindFirstChildOfClass("Humanoid")
@@ -718,7 +830,6 @@ local function iniciarHeadsit()
         end
     end
 
-    -- Loop a cada 0.01s (mais rápido que RenderStepped, cola instantâneo)
     if CONEXAO_HEADSIT then CONEXAO_HEADSIT:Disconnect() end
     CONEXAO_HEADSIT = RunService.RenderStepped:Connect(function()
         if not HEADSIT_ATIVO then return end
@@ -1315,6 +1426,7 @@ local function criarHub()
         removerESPDoPar()
         pararAbracoInfinito()
         pararSpawnFlores()
+        pararBalao()
         if CoreGui:FindFirstChild("KyraPresente") then CoreGui["KyraPresente"]:Destroy() end
         if CoreGui:FindFirstChild("CasalChatPrivado") then CoreGui["CasalChatPrivado"]:Destroy() end
         PRESENTE_ABERTO = false
@@ -1419,7 +1531,7 @@ end
 -- INICIALIZAÇÃO
 -- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub V7.3...")
+    debugPrint("Iniciando Hub V7.4...")
     local estadoInicial = lerEstadoRemoto()
     if estadoInicial then
         ultimoTimestampProcessado = estadoInicial.timestamp or 0
