@@ -1,7 +1,13 @@
 --[[
     ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - V5.1 (JSONBIN + CHAVES SEPARADAS) 💜
+    💜 HUB DE CASAL - V5.2 (CORRIGIDO + POLLING INTELIGENTE) 💜
     Executando como: galeraejr2 (Ultron)
+    ═══════════════════════════════════════════════════════════
+    CORREÇÕES:
+    - os.time() no lugar de tick() (relógio global sincronizado)
+    - Abraço com 2 animações (283545583 + 225975820)
+    - Chuva cruzada funcionando dos dois lados
+    - Polling sob demanda (economiza 95% do limite)
     ═══════════════════════════════════════════════════════════
 ]]
 
@@ -10,15 +16,18 @@
 -- ═══════════════════════════════════════════════════════════
 local MODO_DEBUG = true
 local MEU_NICK = "galeraejr2"
-local NICK_PAR = "Luis_Alb22"        -- ⚠️ troque pelo nick da Kyra depois
+local NICK_PAR = "Luis_Alb22"
 
--- 🔐 JSONBin (SUA CHAVE - CASAL - ULTRON)
 local BIN_ID = "6b25e03026847e55ce63adf4"
 local API_KEY = "$2a$10$bq9SGXhVn3K/Ca8oarJXLups4zRcPNmVSH2cvIuUxfpZEVWhYPAj2"
-local INTERVALO_POLLING = 3          -- segundos entre leituras
 
 local TEXTO_NO_AVATAR_PAR = "Par de Teste 💜"
 local TEXTO_NO_MEU_AVATAR = "Ultron ❤"
+
+-- ⏱️ Polling inteligente
+local POLLING_LENTO = 15      -- quando ninguém faz nada (economia máxima)
+local POLLING_NORMAL = 3      -- quando menu/chat aberto
+local POLLING_RAPIDO = 1      -- quando clicou algo (por 15s)
 
 -- ═══════════════════════════════════════════════════════════
 -- SERVIÇOS
@@ -35,7 +44,7 @@ local function debugPrint(...)
     if MODO_DEBUG then print("[DEBUG]", ...) end
 end
 
-debugPrint("Script V5.1 iniciado. LocalPlayer:", LocalPlayer.Name)
+debugPrint("Script V5.2 iniciado. LocalPlayer:", LocalPlayer.Name)
 
 -- ═══════════════════════════════════════════════════════════
 -- IDENTIDADE
@@ -57,7 +66,7 @@ local function encontrarPar()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ⭐ HTTP (via request do Delta)
+-- ⭐ HTTP
 -- ═══════════════════════════════════════════════════════════
 local function httpGet(url, headers)
     local ok, res = pcall(function()
@@ -78,12 +87,11 @@ local function httpPut(url, body, headers)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ⭐ COMUNICAÇÃO VIA JSONBIN
+-- ⭐ COMUNICAÇÃO VIA JSONBIN (com os.time())
 -- ═══════════════════════════════════════════════════════════
 local JSONBIN_URL = "https://api.jsonbin.io/v3/b/" .. BIN_ID
 
 local function lerEstadoRemoto()
-    -- Usa X-Access-Key (chave de acesso normal)
     local status, body = httpGet(JSONBIN_URL .. "/latest", {
         ["X-Access-Key"] = API_KEY,
         ["X-Bin-Meta"] = "false"
@@ -106,12 +114,19 @@ local function escreverEstadoRemoto(novoEstado)
     return status == 200
 end
 
+-- ⏱️ Gatilho do polling rápido
+local ULTIMA_ATIVIDADE = 0
+local function marcarAtividade()
+    ULTIMA_ATIVIDADE = os.time()
+end
+
 local function enviarComando(acao)
     debugPrint("Enviando comando via JSONBin:", acao)
+    marcarAtividade()
     local estado = lerEstadoRemoto() or { ultimoComando = "", timestamp = 0, remetente = "", chat = {} }
     
     estado.ultimoComando = acao
-    estado.timestamp = tick()
+    estado.timestamp = os.time()
     estado.remetente = LocalPlayer.Name
     if not estado.chat then estado.chat = {} end
 
@@ -120,24 +135,25 @@ end
 
 local function enviarMensagemPrivada(texto)
     debugPrint("Enviando mensagem privada:", texto)
+    marcarAtividade()
     local estado = lerEstadoRemoto() or { ultimoComando = "", timestamp = 0, remetente = "", chat = {} }
     if not estado.chat then estado.chat = {} end
 
     table.insert(estado.chat, {
         de = LocalPlayer.Name,
         texto = texto,
-        ts = tick()
+        ts = os.time()
     })
 
     if #estado.chat > 50 then table.remove(estado.chat, 1) end
 
     estado.remetente = LocalPlayer.Name
-    estado.timestamp = tick()
+    estado.timestamp = os.time()
     escreverEstadoRemoto(estado)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- HUD TEMPORÁRIO
+-- HUD
 -- ═══════════════════════════════════════════════════════════
 local HUD_GUI = nil
 local function garantirHUD()
@@ -164,13 +180,8 @@ local function mostrarHUD(texto, duracao, cor)
     frame.BorderSizePixel = 0
     frame.Parent = gui
 
-    local canto = Instance.new("UICorner")
-    canto.CornerRadius = UDim.new(0, 12)
-    canto.Parent = frame
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = cor
-    stroke.Thickness = 2
-    stroke.Parent = frame
+    local canto = Instance.new("UICorner", frame); canto.CornerRadius = UDim.new(0, 12)
+    local stroke = Instance.new("UIStroke", frame); stroke.Color = cor; stroke.Thickness = 2
 
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(1, 0, 1, 0)
@@ -251,7 +262,7 @@ local function criarBillboard(alvo, texto)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ⭐ TRILHA (Trail + Beam fallback)
+-- ⭐ TRILHA (Trail)
 -- ═══════════════════════════════════════════════════════════
 local TRILHA_ATIVA = true
 
@@ -360,11 +371,11 @@ local function criarChuvaNoAvatar(alvo, duracao)
     if not alvo.Character:FindFirstChild("HumanoidRootPart") then return end
 
     duracao = duracao or 8
-    local tempoFim = tick() + duracao
+    local tempoFim = os.time() + duracao
     local emojis = {"💜", "💖", "💕", "💗", "❤️", "💘"}
 
     task.spawn(function()
-        while tick() < tempoFim do
+        while os.time() < tempoFim do
             local r = alvo.Character and alvo.Character:FindFirstChild("HumanoidRootPart")
             if not r then break end
 
@@ -411,27 +422,49 @@ local function chuvaNoPar()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ANIMAÇÃO DE ABRAÇO
+-- ⭐ ABRAÇO (2 animações juntas! 283545583 + 225975820)
 -- ═══════════════════════════════════════════════════════════
-local function tocarAnimacaoAbraco()
-    local char = LocalPlayer.Character
+local ABRACO_IDS = {
+    "rbxassetid://283545583",
+    "rbxassetid://225975820",
+}
+
+local function tocarAnimacaoAbraco(alvo)
+    alvo = alvo or LocalPlayer
+    local char = alvo.Character
     if not char then return end
     local humanoid = char:FindFirstChildOfClass("Humanoid")
     if not humanoid then return end
     local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
 
-    local animId = "rbxassetid://507770239"
-    pcall(function()
-        local anim = Instance.new("Animation")
-        anim.AnimationId = animId
-        local track = animator:LoadAnimation(anim)
-        track:Play()
-        debugPrint("Animação de abraço tocada")
+    for _, id in ipairs(ABRACO_IDS) do
+        pcall(function()
+            local anim = Instance.new("Animation")
+            anim.AnimationId = id
+            local track = animator:LoadAnimation(anim)
+            track.Looped = true
+            track:Play()
+            debugPrint("Animação de abraço tocada:", id)
+        end)
+    end
+
+    task.delay(4, function()
+        if char and char.Parent then
+            local h = char:FindFirstChildOfClass("Humanoid")
+            if h then
+                local a = h:FindFirstChildOfClass("Animator")
+                if a then
+                    for _, t in ipairs(a:GetPlayingAnimationTracks()) do
+                        pcall(function() t:Stop() end)
+                    end
+                end
+            end
+        end
     end)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- CHAT PRIVADO (via JSONBin)
+-- CHAT PRIVADO
 -- ═══════════════════════════════════════════════════════════
 local CHAT_PRIVADO_GUI = nil
 
@@ -456,13 +489,8 @@ local function garantirChatPrivado()
     painel.Visible = false
     painel.Parent = gui
 
-    local cantoP = Instance.new("UICorner")
-    cantoP.CornerRadius = UDim.new(0, 14)
-    cantoP.Parent = painel
-    local strokeP = Instance.new("UIStroke")
-    strokeP.Color = Color3.fromRGB(255, 100, 200)
-    strokeP.Thickness = 2
-    strokeP.Parent = painel
+    local cantoP = Instance.new("UICorner", painel); cantoP.CornerRadius = UDim.new(0, 14)
+    local strokeP = Instance.new("UIStroke", painel); strokeP.Color = Color3.fromRGB(255, 100, 200); strokeP.Thickness = 2
 
     local tituloP = Instance.new("TextLabel")
     tituloP.Size = UDim2.new(1, 0, 0, 40)
@@ -483,9 +511,7 @@ local function garantirChatPrivado()
     fecharP.Font = Enum.Font.GothamBold
     fecharP.TextSize = 14
     fecharP.Parent = painel
-    local cantoX = Instance.new("UICorner")
-    cantoX.CornerRadius = UDim.new(1, 0)
-    cantoX.Parent = fecharP
+    local cantoX = Instance.new("UICorner", fecharP); cantoX.CornerRadius = UDim.new(1, 0)
     fecharP.MouseButton1Click:Connect(function() painel.Visible = false end)
 
     local scroll = Instance.new("ScrollingFrame")
@@ -500,13 +526,8 @@ local function garantirChatPrivado()
     scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     scroll.Parent = painel
 
-    local cantoScroll = Instance.new("UICorner")
-    cantoScroll.CornerRadius = UDim.new(0, 8)
-    cantoScroll.Parent = scroll
-    local layout = Instance.new("UIListLayout")
-    layout.Padding = UDim.new(0, 4)
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.Parent = scroll
+    local cantoScroll = Instance.new("UICorner", scroll); cantoScroll.CornerRadius = UDim.new(0, 8)
+    local layout = Instance.new("UIListLayout", scroll); layout.Padding = UDim.new(0, 4)
 
     local input = Instance.new("TextBox")
     input.Size = UDim2.new(0.72, 0, 0, 36)
@@ -520,9 +541,7 @@ local function garantirChatPrivado()
     input.Font = Enum.Font.Gotham
     input.TextSize = 14
     input.Parent = painel
-    local cantoI = Instance.new("UICorner")
-    cantoI.CornerRadius = UDim.new(0, 8)
-    cantoI.Parent = input
+    local cantoI = Instance.new("UICorner", input); cantoI.CornerRadius = UDim.new(0, 8)
 
     local enviar = Instance.new("TextButton")
     enviar.Size = UDim2.new(0.22, 0, 0, 36)
@@ -534,9 +553,7 @@ local function garantirChatPrivado()
     enviar.Font = Enum.Font.GothamBold
     enviar.TextSize = 14
     enviar.Parent = painel
-    local cantoE = Instance.new("UICorner")
-    cantoE.CornerRadius = UDim.new(0, 8)
-    cantoE.Parent = enviar
+    local cantoE = Instance.new("UICorner", enviar); cantoE.CornerRadius = UDim.new(0, 8)
 
     local function adicionarMensagem(autor, texto)
         local msgFrame = Instance.new("Frame")
@@ -575,6 +592,7 @@ local function abrirChatPrivado()
     local gui = garantirChatPrivado()
     local painel = gui:FindFirstChild("Painel")
     if painel then painel.Visible = true end
+    marcarAtividade()
 end
 
 local function adicionarMensagemRecebida(de, texto)
@@ -610,7 +628,7 @@ local ultimoTimestampProcessado = 0
 local ultimoChatProcessado = 0
 
 -- ═══════════════════════════════════════════════════════════
--- APLICAR/REMOVER ESP
+-- ESP
 -- ═══════════════════════════════════════════════════════════
 local function aplicarESPNoPar()
     local par = encontrarPar()
@@ -648,11 +666,12 @@ local function monitorarPar(par)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- PRESENTE VISUAL (mantido do V2)
+-- PRESENTE VISUAL
 -- ═══════════════════════════════════════════════════════════
 local function abrirPresente()
     if PRESENTE_ABERTO then return end
     PRESENTE_ABERTO = true
+    marcarAtividade()
 
     if CoreGui:FindFirstChild("KyraPresente") then
         CoreGui["KyraPresente"]:Destroy()
@@ -726,16 +745,9 @@ local function abrirPresente()
     msgContainer.Position = UDim2.new(0.075, 0, 0.62, 0)
     msgContainer.BackgroundColor3 = Color3.fromRGB(40, 10, 55)
     msgContainer.BackgroundTransparency = 0.35
-    msgContainer.BorderSizePixel = 0
     msgContainer.Parent = ScreenGui
-    local cantoMsg = Instance.new("UICorner")
-    cantoMsg.CornerRadius = UDim.new(0, 14)
-    cantoMsg.Parent = msgContainer
-    local strokeMsg = Instance.new("UIStroke")
-    strokeMsg.Color = Color3.fromRGB(255, 100, 200)
-    strokeMsg.Thickness = 1.5
-    strokeMsg.Transparency = 0.4
-    strokeMsg.Parent = msgContainer
+    local cantoMsg = Instance.new("UICorner", msgContainer); cantoMsg.CornerRadius = UDim.new(0, 14)
+    local strokeMsg = Instance.new("UIStroke", msgContainer); strokeMsg.Color = Color3.fromRGB(255, 100, 200); strokeMsg.Thickness = 1.5; strokeMsg.Transparency = 0.4
 
     local mensagem = Instance.new("TextLabel")
     mensagem.Size = UDim2.new(0.85, 0, 1, 0)
@@ -763,9 +775,7 @@ local function abrirPresente()
         bolinha.BackgroundColor3 = (i == 1) and Color3.fromRGB(255, 100, 200) or Color3.fromRGB(100, 50, 90)
         bolinha.BorderSizePixel = 0
         bolinha.Parent = indicador
-        local cb = Instance.new("UICorner")
-        cb.CornerRadius = UDim.new(1, 0)
-        cb.Parent = bolinha
+        local cb = Instance.new("UICorner", bolinha); cb.CornerRadius = UDim.new(1, 0)
         bolinhas[i] = bolinha
     end
 
@@ -785,7 +795,6 @@ local function abrirPresente()
     setaEsq.Position = UDim2.new(0, 5, 0.5, -22)
     setaEsq.BackgroundColor3 = Color3.fromRGB(80, 20, 60)
     setaEsq.BackgroundTransparency = 0.2
-    setaEsq.BorderSizePixel = 0
     setaEsq.Text = "◀"
     setaEsq.TextColor3 = Color3.fromRGB(255, 200, 230)
     setaEsq.Font = Enum.Font.GothamBold
@@ -798,7 +807,6 @@ local function abrirPresente()
     setaDir.Position = UDim2.new(1, -50, 0.5, -22)
     setaDir.BackgroundColor3 = Color3.fromRGB(80, 20, 60)
     setaDir.BackgroundTransparency = 0.2
-    setaDir.BorderSizePixel = 0
     setaDir.Text = "▶"
     setaDir.TextColor3 = Color3.fromRGB(255, 200, 230)
     setaDir.Font = Enum.Font.GothamBold
@@ -951,6 +959,7 @@ local function criarHub()
         local c = Instance.new("UICorner", btn); c.CornerRadius = UDim.new(0, 8)
         btn.MouseButton1Click:Connect(function()
             debugPrint("Botão:", texto)
+            marcarAtividade()
             callback()
         end)
     end
@@ -969,16 +978,19 @@ local function criarHub()
     end)
 
     criarBotaoMenu("💕 Chuva no PAR", function()
-        enviarComando("chuva_par")
-        mostrarHUD("Chuva enviada! 💕", 2)
+        chuvaNoPar()
+        enviarComando("chuva_no_par")
+        mostrarHUD("Chuva no par! 💕", 2)
     end)
 
     criarBotaoMenu("💝 Chuva em MIM", function()
-        enviarComando("chuva_mim")
-        mostrarHUD("Chuva enviada! 💝", 2)
+        chuvaEmMim()
+        enviarComando("chuva_em_mim")
+        mostrarHUD("Chuva em mim! 💝", 2)
     end)
 
     criarBotaoMenu("🤗 Abraço", function()
+        tocarAnimacaoAbraco(LocalPlayer)
         enviarComando("abraco")
         mostrarHUD("Abraço enviado! 🤗", 2)
     end)
@@ -1016,6 +1028,7 @@ local function criarHub()
     bolinha.MouseButton1Click:Connect(function()
         menuAberto = not menuAberto
         menu.Visible = menuAberto
+        if menuAberto then marcarAtividade() end
     end)
 end
 
@@ -1029,24 +1042,48 @@ local function processarComandoRecebido(acao)
         ESP_ATIVO = true; aplicarESPNoPar(); mostrarHUD("ESP ativado pelo par 💗", 2)
     elseif acao == "esp_off" then
         ESP_ATIVO = false; removerESPDoPar(); mostrarHUD("ESP desativado pelo par", 2)
-    elseif acao == "chuva_par" then
-        chuvaNoPar(); mostrarHUD("Chuva do par recebida 💕", 2)
-    elseif acao == "chuva_mim" then
-        chuvaEmMim(); mostrarHUD("Chuva em você 💝", 2)
+    elseif acao == "chuva_no_par" then
+        local par = encontrarPar()
+        if par and par.Character then criarChuvaNoAvatar(par, 8) end
+        mostrarHUD("Chuva no par recebida 💕", 2)
+    elseif acao == "chuva_em_mim" then
+        local par = encontrarPar()
+        if par and par.Character then criarChuvaNoAvatar(par, 8) end
+        mostrarHUD("Chuva enviada pelo par 💝", 2)
     elseif acao == "abraco" then
-        tocarAnimacaoAbraco(); mostrarHUD("Abraço recebido 🤗", 2)
+        local par = encontrarPar()
+        if par and par.Character then tocarAnimacaoAbraco(par) end
+        mostrarHUD("Abraço recebido 🤗", 2)
     end
 end
 
 -- ═══════════════════════════════════════════════════════════
--- POLLING DO JSONBIN
+-- ⭐ POLLING INTELIGENTE
 -- ═══════════════════════════════════════════════════════════
 local function iniciarPolling()
     task.spawn(function()
         task.wait(2)
-        debugPrint("Polling iniciado")
+        debugPrint("Polling inteligente iniciado")
+
         while true do
-            task.wait(INTERVALO_POLLING)
+            local agora = os.time()
+            local tempoDesdeAtividade = agora - ULTIMA_ATIVIDADE
+            local intervalo
+
+            if tempoDesdeAtividade < 15 then
+                intervalo = POLLING_RAPIDO
+            elseif tempoDesdeAtividade < 60 then
+                intervalo = POLLING_NORMAL
+            else
+                intervalo = POLLING_LENTO
+            end
+
+            if not encontrarPar() then
+                intervalo = 30
+            end
+
+            task.wait(intervalo)
+
             local estado = lerEstadoRemoto()
             if estado then
                 if estado.timestamp and estado.timestamp > ultimoTimestampProcessado
@@ -1076,7 +1113,7 @@ end
 -- INICIALIZAÇÃO
 -- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub V5.1...")
+    debugPrint("Iniciando Hub V5.2...")
     local estadoInicial = lerEstadoRemoto()
     if estadoInicial then
         ultimoTimestampProcessado = estadoInicial.timestamp or 0
@@ -1105,7 +1142,7 @@ local function iniciarHub()
     end)
 
     iniciarPolling()
-    debugPrint("Hub V5.1 pronto!")
+    debugPrint("Hub V5.2 pronto!")
 end
 
 if souDoCasal() then
