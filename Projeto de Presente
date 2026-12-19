@@ -1,15 +1,13 @@
 --[[
     ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - V2.0 💜
+    💜 HUB DE CASAL - V3.0 💜
     Ultron (galeraejr2) & Luis_Alb22 / Kyra
     ═══════════════════════════════════════════════════════════
-    NOVIDADES V2.0:
-    - Chuva de corações agora usa TextLabels (mais confiável)
-    - Chat privado entre vocês
-    - Botões de abraço e coração na GUI
-    - Notificações de entrada/saída global
-    - Botão "Entrar no server do par"
-    - Trilha colorida no ESP (rosa/azul/vermelho-preto)
+    COMUNICAÇÃO REAL VIA CHAT:
+    - Botões enviam comandos ":casal <ação>" no chat
+    - O script do outro cliente lê e executa na tela dele
+    - Trilha de verdade (objeto Trail)
+    - Chat privado via ":casal p <texto>"
     ═══════════════════════════════════════════════════════════
 ]]
 
@@ -19,11 +17,14 @@
 local MODO_DEBUG = true
 local MEU_NICK = "galeraejr2"
 local NICK_PAR = "Luis_Alb22"        -- ⚠️ troque pelo nick da Kyra quando for mandar pra ela
-local NICK_KYRA = nil                -- (opcional, ativa depois)
+local NICK_KYRA = nil
 
+-- Prefixo dos comandos (evita conflito com chat normal)
+local PREFIXO = ":casal "
+
+-- Frases românticas (também detectadas)
 local FRASE_PAR = "Мой Мармелад"
 local FRASE_SUA = "my man ❤"
-local COMANDO_ABRACO = ":abraçar"
 
 local TEXTO_NO_AVATAR_PAR = "Par de Teste 💜"
 local TEXTO_NO_MEU_AVATAR = "Ultron ❤"
@@ -36,7 +37,7 @@ local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
 local SoundService = game:GetService("SoundService")
-local TextChatService = game:GetService("TextChatService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -49,8 +50,7 @@ local function debugPrint(...)
     end
 end
 
-debugPrint("Script V2.0 iniciado. LocalPlayer:", LocalPlayer.Name)
-debugPrint("Par configurado:", NICK_PAR)
+debugPrint("Script V3.0 iniciado. LocalPlayer:", LocalPlayer.Name)
 
 -- ═══════════════════════════════════════════════════════════
 -- IDENTIDADE
@@ -88,7 +88,41 @@ local function encontrarPar()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- HUD TEMPORÁRIO (mensagens de aviso)
+-- ENVIAR COMANDO PELO CHAT (comunicação real)
+-- ═══════════════════════════════════════════════════════════
+local function enviarComando(acao)
+    local mensagem = PREFIXO .. acao
+    debugPrint("Enviando comando:", mensagem)
+    pcall(function()
+        -- Tenta via TextChatService primeiro (novo chat do Roblox)
+        local ok, err = pcall(function()
+            local textChannels = ReplicatedStorage:FindFirstChild("TextChatService")
+            if textChannels then
+                -- tenta método novo
+                local chat = game:GetService("TextChatService")
+                local general = chat:FindFirstChild("TextChannels"):FindFirstChild("RBXGeneral")
+                if general then
+                    general:SendAsync(mensagem)
+                    return true
+                end
+            end
+            return false
+        end)
+        if not ok then
+            -- Fallback: método antigo
+            local chatEvent = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+            if chatEvent then
+                local sayReq = chatEvent:FindFirstChild("SayMessageRequest")
+                if sayReq then
+                    sayReq:FireServer(mensagem, "All")
+                end
+            end
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- HUD TEMPORÁRIO
 -- ═══════════════════════════════════════════════════════════
 local HUD_GUI = nil
 local function garantirHUD()
@@ -174,7 +208,7 @@ local function criarHighlight(alvo, corFill, corOutline)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- BILLBOARD (texto em cima do avatar)
+-- BILLBOARD
 -- ═══════════════════════════════════════════════════════════
 local function criarBillboard(alvo, texto)
     if not alvo or not alvo.Character then return nil end
@@ -206,38 +240,64 @@ local function criarBillboard(alvo, texto)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ⭐ NOVO: TRILHA DE PARTÍCULAS COLORIDA
+-- ⭐ TRILHA DE VERDADE (objeto Trail - fita que arrasta)
 -- ═══════════════════════════════════════════════════════════
 local TRILHA_ATIVA = true
 
-local function criarTrilha(alvo, cor)
+local function criarTrilhaNoAvatar(alvo, cor)
     if not alvo or not alvo.Character then return nil end
-    local root = alvo.Character:FindFirstChild("HumanoidRootPart")
-    if not root then return nil end
-    local antigo = root:FindFirstChild("CasalTrilha")
-    if antigo then antigo:Destroy() end
+    local char = alvo.Character
 
-    local emitter = Instance.new("ParticleEmitter")
-    emitter.Name = "CasalTrilha"
-    emitter.Texture = "rbxassetid://243660364" -- textura de brilho/partícula
-    emitter.Color = ColorSequence.new(cor)
-    emitter.Size = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 1.2),
-        NumberSequenceKeypoint.new(1, 0),
-    })
-    emitter.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.2),
+    -- Remove trilha antiga
+    for _, obj in ipairs(char:GetDescendants()) do
+        if obj.Name == "CasalTrilha" then obj:Destroy() end
+    end
+
+    -- O Trail precisa de 2 Attachment pra formar a fita
+    -- Coloca na cabeça e no quadril (ou HRP)
+    local head = char:FindFirstChild("Head")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not head or not hrp then
+        -- Fallback: usa HRP e uma parte fake
+        hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil end
+    end
+
+    -- Cria Attachment 1 (topo - cabeça)
+    local att1 = Instance.new("Attachment")
+    att1.Name = "CasalTrilhaAtt1"
+    att1.Position = Vector3.new(0, 0.5, 0)
+    att1.Parent = head or hrp
+
+    -- Cria Attachment 2 (base - HRP)
+    local att2 = Instance.new("Attachment")
+    att2.Name = "CasalTrilhaAtt2"
+    att2.Position = Vector3.new(0, -1.5, 0)
+    att2.Parent = hrp
+
+    -- Cria o Trail
+    local trail = Instance.new("Trail")
+    trail.Name = "CasalTrilha"
+    trail.Attachment0 = att1
+    trail.Attachment1 = att2
+    trail.Lifetime = 1.5
+    trail.MinLength = 0.1
+    trail.Color = ColorSequence.new(cor)
+    trail.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0),
+        NumberSequenceKeypoint.new(0.5, 0.5),
         NumberSequenceKeypoint.new(1, 1),
     })
-    emitter.Lifetime = NumberRange.new(0.8, 1.5)
-    emitter.Rate = 40
-    emitter.Speed = NumberRange.new(1, 3)
-    emitter.SpreadAngle = Vector2.new(180, 180)
-    emitter.Rotation = NumberRange.new(0, 360)
-    emitter.RotSpeed = NumberRange.new(-180, 180)
-    emitter.LightEmission = 1
-    emitter.Parent = root
-    return emitter
+    trail.WidthScale = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(1, 0),
+    })
+    trail.LightEmission = 0.8
+    trail.FaceCamera = true
+    trail.Parent = char
+
+    debugPrint("Trail criado em:", alvo.Name)
+    return trail
 end
 
 -- Cores das trilhas
@@ -261,30 +321,22 @@ local function aplicarTrilhaNoPar()
     local par = encontrarPar()
     if not par or not par.Character then return end
 
-    -- Define a cor baseada em quem é o par
     local corPar
     if souEu() then
-        -- Eu sou o Ultron, então o par (ela) tem trilha ROSA
         corPar = COR_ROSA
     else
-        -- Sou o par (ela), então o Ultron tem trilha AZUL
         corPar = COR_AZUL
     end
 
-    -- Verifica se os DOIS estão com trilha ativa
-    -- Se sim, usa vermelho/preto
-    local parTemTrilha = par.Character:FindFirstChild("HumanoidRootPart")
-        and par.Character.HumanoidRootPart:FindFirstChild("CasalTrilha")
-    local euTenhoTrilha = LocalPlayer.Character
-        and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        and LocalPlayer.Character.HumanoidRootPart:FindFirstChild("CasalTrilha")
+    local parTemTrilha = par.Character:FindFirstChild("CasalTrilha")
+    local euTenhoTrilha = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("CasalTrilha")
 
     if parTemTrilha and euTenhoTrilha then
         corPar = COR_VERMELHO_PRETO
     end
 
-    criarTrilha(par, corPar)
-    debugPrint("Trilha aplicada no par com cor:", corPar == COR_ROSA and "rosa" or (corPar == COR_AZUL and "azul" or "vermelho/preto"))
+    criarTrilhaNoAvatar(par, corPar)
+    debugPrint("Trilha aplicada no par")
 end
 
 local function aplicarTrilhaEmMim()
@@ -293,48 +345,42 @@ local function aplicarTrilhaEmMim()
 
     local corEu
     if souEu() then
-        -- Eu sou Ultron, minha trilha é AZUL
         corEu = COR_AZUL
     else
-        -- Sou ela, minha trilha é ROSA
         corEu = COR_ROSA
     end
 
-    -- Verifica se o par também tem trilha
     local par = encontrarPar()
-    local parTemTrilha = par and par.Character
-        and par.Character:FindFirstChild("HumanoidRootPart")
-        and par.Character.HumanoidRootPart:FindFirstChild("CasalTrilha")
-
+    local parTemTrilha = par and par.Character and par.Character:FindFirstChild("CasalTrilha")
     if parTemTrilha then
         corEu = COR_VERMELHO_PRETO
     end
 
-    criarTrilha(LocalPlayer, corEu)
-    debugPrint("Trilha aplicada em mim com cor:", corEu == COR_ROSA and "rosa" or (corEu == COR_AZUL and "azul" or "vermelho/preto"))
+    criarTrilhaNoAvatar(LocalPlayer, corEu)
+    debugPrint("Trilha aplicada em mim")
 end
 
 local function removerTrilhas()
     local par = encontrarPar()
     if par and par.Character then
-        local root = par.Character:FindFirstChild("HumanoidRootPart")
-        if root then
-            local p = root:FindFirstChild("CasalTrilha")
-            if p then p:Destroy() end
+        for _, obj in ipairs(par.Character:GetDescendants()) do
+            if obj.Name == "CasalTrilha" or obj.Name == "CasalTrilhaAtt1" or obj.Name == "CasalTrilhaAtt2" then
+                obj:Destroy()
+            end
         end
     end
     if LocalPlayer.Character then
-        local root = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        if root then
-            local p = root:FindFirstChild("CasalTrilha")
-            if p then p:Destroy() end
+        for _, obj in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if obj.Name == "CasalTrilha" or obj.Name == "CasalTrilhaAtt1" or obj.Name == "CasalTrilhaAtt2" then
+                obj:Destroy()
+            end
         end
     end
     debugPrint("Trilhas removidas")
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ⭐ NOVO: CHUVA DE CORAÇÕES (agora com TextLabels - confiável)
+-- CHUVA DE CORAÇÕES (TextLabels flutuantes)
 -- ═══════════════════════════════════════════════════════════
 local function criarChuvaNoAvatar(alvo, duracao)
     if not alvo or not alvo.Character then return end
@@ -351,7 +397,6 @@ local function criarChuvaNoAvatar(alvo, duracao)
             local r = alvo.Character:FindFirstChild("HumanoidRootPart")
             if not r then break end
 
-            -- Cria um coração flutuante 3D no espaço
             local billboard = Instance.new("BillboardGui")
             billboard.Size = UDim2.new(0, 50, 0, 50)
             billboard.AlwaysOnTop = true
@@ -368,7 +413,6 @@ local function criarChuvaNoAvatar(alvo, duracao)
 
             billboard.Parent = r
 
-            -- Posição inicial aleatória ao redor do avatar
             local offset = Vector3.new(
                 math.random(-30, 30) / 10,
                 math.random(0, 20) / 10,
@@ -376,7 +420,6 @@ local function criarChuvaNoAvatar(alvo, duracao)
             )
             billboard.StudsOffset = offset
 
-            -- Animação de subida + fade
             local alvoOffset = offset + Vector3.new(
                 math.random(-15, 15) / 10,
                 math.random(40, 80) / 10,
@@ -400,24 +443,19 @@ local function criarChuvaNoAvatar(alvo, duracao)
             task.wait(math.random(2, 5) / 10)
         end
     end)
-    debugPrint("Chuva de corações iniciada em:", alvo.Name)
-end
-
-local function chuvaDeCoracoesNoPar()
-    local par = encontrarPar()
-    if not par then
-        debugPrint("Par ausente para chuva")
-        mostrarHUD("Par não está no servidor 😢", 2)
-        return
-    end
-    criarChuvaNoAvatar(par, 8)
-    mostrarHUD("Chuva de Corações disparada! 💕", 2)
+    debugPrint("Chuva criada em:", alvo.Name)
 end
 
 local function chuvaEmMim()
     if LocalPlayer.Character then
         criarChuvaNoAvatar(LocalPlayer, 8)
-        mostrarHUD("Chuva de Corações em você! 💕", 2)
+    end
+end
+
+local function chuvaNoPar()
+    local par = encontrarPar()
+    if par then
+        criarChuvaNoAvatar(par, 8)
     end
 end
 
@@ -446,10 +484,9 @@ local function tocarAnimacaoAbraco()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ⭐ NOVO: CHAT PRIVADO
+-- CHAT PRIVADO (visual na GUI, mensagem no chat)
 -- ═══════════════════════════════════════════════════════════
 local CHAT_PRIVADO_GUI = nil
-local mensagensPrivadas = {}
 
 local function garantirChatPrivado()
     if CHAT_PRIVADO_GUI and CHAT_PRIVADO_GUI.Parent then return CHAT_PRIVADO_GUI end
@@ -462,7 +499,6 @@ local function garantirChatPrivado()
     gui.Parent = CoreGui
     CHAT_PRIVADO_GUI = gui
 
-    -- Painel do chat (começa escondido, abre pelo menu)
     local painel = Instance.new("Frame")
     painel.Name = "Painel"
     painel.Size = UDim2.new(0, 320, 0, 380)
@@ -476,7 +512,6 @@ local function garantirChatPrivado()
     local cantoP = Instance.new("UICorner")
     cantoP.CornerRadius = UDim.new(0, 14)
     cantoP.Parent = painel
-
     local strokeP = Instance.new("UIStroke")
     strokeP.Color = Color3.fromRGB(255, 100, 200)
     strokeP.Thickness = 2
@@ -508,8 +543,8 @@ local function garantirChatPrivado()
         painel.Visible = false
     end)
 
-    -- Área de mensagens
     local scroll = Instance.new("ScrollingFrame")
+    scroll.Name = "Scroll"
     scroll.Size = UDim2.new(0.95, 0, 0, 260)
     scroll.Position = UDim2.new(0.025, 0, 0, 45)
     scroll.BackgroundColor3 = Color3.fromRGB(15, 5, 25)
@@ -523,13 +558,11 @@ local function garantirChatPrivado()
     local cantoScroll = Instance.new("UICorner")
     cantoScroll.CornerRadius = UDim.new(0, 8)
     cantoScroll.Parent = scroll
-
     local layout = Instance.new("UIListLayout")
     layout.Padding = UDim.new(0, 4)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Parent = scroll
 
-    -- Campo de texto
     local input = Instance.new("TextBox")
     input.Size = UDim2.new(0.72, 0, 0, 36)
     input.Position = UDim2.new(0.025, 0, 1, -42)
@@ -560,7 +593,6 @@ local function garantirChatPrivado()
     cantoE.CornerRadius = UDim.new(0, 8)
     cantoE.Parent = enviar
 
-    -- Função de adicionar mensagem na lista
     local function adicionarMensagem(autor, texto)
         local msgFrame = Instance.new("Frame")
         msgFrame.Size = UDim2.new(1, -8, 0, 32)
@@ -579,20 +611,12 @@ local function garantirChatPrivado()
         lbl.Parent = msgFrame
     end
 
-    -- Envio de mensagem
     local function enviarMensagem()
         local texto = input.Text
         if texto and texto ~= "" then
-            table.insert(mensagensPrivadas, {autor = LocalPlayer.Name, texto = texto})
             adicionarMensagem(LocalPlayer.Name, texto)
-            -- Também usa o chat do jogo com prefixo especial pra detectar no outro cliente
-            pcall(function()
-                game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(
-                    "PRIVADO:" .. texto, "All"
-                )
-            end)
+            enviarComando("p " .. texto)
             input.Text = ""
-            debugPrint("Mensagem privada enviada:", texto)
         end
     end
 
@@ -600,10 +624,6 @@ local function garantirChatPrivado()
     input.FocusLost:Connect(function(enter)
         if enter then enviarMensagem() end
     end)
-
-    -- Guarda referências
-    gui:SetAttribute("PainelVisivel", false)
-    painel:SetAttribute("Abrir", false)
 
     return gui
 end
@@ -613,42 +633,37 @@ local function abrirChatPrivado()
     local painel = gui:FindFirstChild("Painel")
     if painel then
         painel.Visible = true
-        debugPrint("Chat privado aberto")
     end
 end
 
--- ═══════════════════════════════════════════════════════════
--- ⭐ NOVO: ENTRAR NO SERVIDOR DO PAR
--- ═══════════════════════════════════════════════════════════
-local function entrarNoServerDoPar()
-    local par = encontrarPar()
-    if par then
-        mostrarHUD("O par já está no seu servidor! 💜", 2)
-        return
-    end
+local function adicionarMensagemPrivada(autor, texto)
+    local gui = garantirChatPrivado()
+    local painel = gui:FindFirstChild("Painel")
+    if not painel then return end
+    local scroll = painel:FindFirstChild("Scroll")
+    if not scroll then return end
 
-    -- Tenta usar o sistema de follow do Roblox
-    pcall(function()
-        local success, result = pcall(function()
-            return game:GetService("TeleportService"):GetPlayerPlaceInstanceAsync(
-                Players:GetUserIdFromNameAsync(nickDoOutro())
-            )
-        end)
-        if success and result then
-            TeleportService:TeleportToPlaceInstance(result.PlaceId, result.JobId)
-            mostrarHUD("Entrando no servidor do par... 🚀", 3)
-        else
-            mostrarHUD("Não foi possível entrar no server 😢", 3)
-        end
-    end)
-    debugPrint("Tentativa de entrar no servidor do par")
+    local msgFrame = Instance.new("Frame")
+    msgFrame.Size = UDim2.new(1, -8, 0, 32)
+    msgFrame.BackgroundTransparency = 1
+    msgFrame.Parent = scroll
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = "[" .. autor .. "] " .. texto
+    lbl.TextColor3 = (autor == LocalPlayer.Name) and Color3.fromRGB(150, 200, 255) or Color3.fromRGB(255, 180, 220)
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 14
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextWrapped = true
+    lbl.Parent = msgFrame
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ESTADO DO HUB
+-- ESTADO
 -- ═══════════════════════════════════════════════════════════
 local ESP_ATIVO = true
-local CHUVA_ATIVA = false
 local PRESENTE_ABERTO = false
 
 -- ═══════════════════════════════════════════════════════════
@@ -695,13 +710,10 @@ local function monitorarPar(par)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- PRESENTE VISUAL (carrossel - mantido)
+-- PRESENTE VISUAL (carrossel)
 -- ═══════════════════════════════════════════════════════════
 local function abrirPresente()
-    if PRESENTE_ABERTO then
-        debugPrint("Presente já está aberto")
-        return
-    end
+    if PRESENTE_ABERTO then return end
     PRESENTE_ABERTO = true
 
     if CoreGui:FindFirstChild("KyraPresente") then
@@ -823,7 +835,6 @@ local function abrirPresente()
     local cantoMsg = Instance.new("UICorner")
     cantoMsg.CornerRadius = UDim.new(0, 14)
     cantoMsg.Parent = msgContainer
-
     local strokeMsg = Instance.new("UIStroke")
     strokeMsg.Color = Color3.fromRGB(255, 100, 200)
     strokeMsg.Thickness = 1.5
@@ -922,8 +933,6 @@ local function abrirPresente()
     local function finalizar()
         if finalizado then return end
         finalizado = true
-        debugPrint("Carrossel finalizado")
-
         TweenService:Create(msgContainer, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
         TweenService:Create(mensagem, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
         TweenService:Create(setaEsq, TweenInfo.new(0.4), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
@@ -931,9 +940,7 @@ local function abrirPresente()
         for _, b in ipairs(bolinhas) do
             TweenService:Create(b, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
         end
-
         task.wait(0.5)
-
         local obrigado = Instance.new("TextLabel")
         obrigado.Size = UDim2.new(0.8, 0, 0, 120)
         obrigado.Position = UDim2.new(0.1, 0, 0.55, 0)
@@ -946,7 +953,6 @@ local function abrirPresente()
         obrigado.TextSize = 48
         obrigado.TextTransparency = 1
         obrigado.Parent = ScreenGui
-
         TweenService:Create(obrigado, TweenInfo.new(0.8), {TextTransparency = 0}):Play()
         task.wait(0.8)
         TweenService:Create(obrigado, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {TextSize = 60}):Play()
@@ -955,11 +961,9 @@ local function abrirPresente()
         task.wait(2)
         TweenService:Create(obrigado, TweenInfo.new(1), {TextTransparency = 1}):Play()
         task.wait(1)
-
         pcall(function() som:Stop() som:Destroy() end)
         ScreenGui:Destroy()
         PRESENTE_ABERTO = false
-        debugPrint("Presente fechado automaticamente")
     end
 
     setaDir.MouseButton1Click:Connect(function()
@@ -978,7 +982,6 @@ local function abrirPresente()
         end
     end)
 
-    -- Partículas flutuantes
     local function criarCoracaoFlutuante()
         local c = Instance.new("TextLabel")
         c.Size = UDim2.new(0, 40, 0, 40)
@@ -1009,7 +1012,6 @@ local function abrirPresente()
         end
     end)
 
-    -- Botão Sair
     local botaoSair = Instance.new("TextButton")
     botaoSair.Size = UDim2.new(0, 130, 0, 45)
     botaoSair.Position = UDim2.new(1, -150, 1, -70)
@@ -1034,12 +1036,10 @@ local function abrirPresente()
         ScreenGui:Destroy()
         PRESENTE_ABERTO = false
     end)
-
-    debugPrint("Presente aberto")
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ⭐ NOVO: MENU DO HUB COM MAIS BOTÕES
+-- MENU DO HUB
 -- ═══════════════════════════════════════════════════════════
 local function criarHub()
     if CoreGui:FindFirstChild("CasalHub") then
@@ -1053,7 +1053,6 @@ local function criarHub()
     hubGui.DisplayOrder = 999
     hubGui.Parent = CoreGui
 
-    -- Bolinha
     local bolinha = Instance.new("TextButton")
     bolinha.Name = "Bolinha"
     bolinha.Size = UDim2.new(0, 55, 0, 55)
@@ -1074,7 +1073,6 @@ local function criarHub()
     strokeBol.Thickness = 2
     strokeBol.Parent = bolinha
 
-    -- Menu (mais alto pra caber mais botões)
     local menu = Instance.new("Frame")
     menu.Name = "Menu"
     menu.Size = UDim2.new(0, 260, 0, 470)
@@ -1128,7 +1126,6 @@ local function criarHub()
         btn.TextSize = 14
         btn.AutoButtonColor = false
         btn.Parent = scrollMenu
-
         local c = Instance.new("UICorner")
         c.CornerRadius = UDim.new(0, 8)
         c.Parent = btn
@@ -1137,7 +1134,6 @@ local function criarHub()
         s.Thickness = 1.5
         s.Transparency = 0.4
         s.Parent = btn
-
         btn.MouseEnter:Connect(function()
             TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(120, 30, 90)}):Play()
         end)
@@ -1151,28 +1147,32 @@ local function criarHub()
         return btn
     end
 
-    -- Botões
+    -- ⭐ BOTÕES QUE ENVIAM COMANDO PRO OUTRO CLIENTE
     criarBotaoMenu("💗 ESP de Coração", function()
         ESP_ATIVO = not ESP_ATIVO
         if ESP_ATIVO then
             aplicarESPNoPar()
             mostrarHUD("ESP ATIVADO 💗", 2)
+            enviarComando("esp on")
         else
             removerESPDoPar()
             mostrarHUD("ESP DESATIVADO", 2)
+            enviarComando("esp off")
         end
     end)
 
-    criarBotaoMenu("💕 Chuva de Corações (no par)", function()
-        chuvaDeCoracoesNoPar()
+    criarBotaoMenu("💕 Chuva no PAR", function()
+        enviarComando("chuva par")
+        mostrarHUD("Chuva enviada! 💕", 2)
     end)
 
-    criarBotaoMenu("💝 Chuva de Corações (em mim)", function()
-        chuvaEmMim()
+    criarBotaoMenu("💝 Chuva em MIM", function()
+        enviarComando("chuva mim")
+        mostrarHUD("Chuva enviada! 💝", 2)
     end)
 
-    criarBotaoMenu("🤗 Abraço (animação)", function()
-        tocarAnimacaoAbraco()
+    criarBotaoMenu("🤗 Abraço", function()
+        enviarComando("abraco")
         mostrarHUD("Abraço enviado! 🤗", 2)
     end)
 
@@ -1184,14 +1184,9 @@ local function criarHub()
         abrirPresente()
     end)
 
-    criarBotaoMenu("🚀 Entrar no server do par", function()
-        entrarNoServerDoPar()
-    end)
-
     criarBotaoMenu("🚪 Fechar / Desativar", function()
         debugPrint("Fechando Hub...")
         ESP_ATIVO = false
-        CHUVA_ATIVA = false
         removerESPDoPar()
         if CoreGui:FindFirstChild("KyraPresente") then
             CoreGui["KyraPresente"]:Destroy()
@@ -1240,44 +1235,55 @@ local function criarHub()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- DETECÇÃO DE CHAT (público + privado)
+-- ⭐ DETECÇÃO DE CHAT (recebe comandos do outro cliente)
 -- ═══════════════════════════════════════════════════════════
+local function processarComando(comando)
+    debugPrint("Processando comando:", comando)
+    local cmd = comando:lower()
+
+    if cmd == "esp on" then
+        ESP_ATIVO = true
+        aplicarESPNoPar()
+        mostrarHUD("ESP ativado pelo par 💗", 2)
+    elseif cmd == "esp off" then
+        ESP_ATIVO = false
+        removerESPDoPar()
+        mostrarHUD("ESP desativado pelo par", 2)
+    elseif cmd == "chuva par" then
+        chuvaNoPar()
+        mostrarHUD("Chuva do par recebida 💕", 2)
+    elseif cmd == "chuva mim" then
+        chuvaEmMim()
+        mostrarHUD("Chuva em você 💝", 2)
+    elseif cmd == "abraco" then
+        tocarAnimacaoAbraco()
+        mostrarHUD("Abraço recebido 🤗", 2)
+    elseif cmd:sub(1, 2) == "p " then
+        local texto = comando:sub(3)
+        local autor = encontrarPar() and encontrarPar().Name or "Par"
+        adicionarMensagemPrivada(autor, texto)
+        mostrarHUD("💬 Mensagem do par", 2)
+    end
+end
+
 local function configurarChat()
     LocalPlayer.Chatted:Connect(function(msg)
         local msgLower = msg:lower()
         debugPrint("Chat detectado:", msg)
 
-        -- Chat privado com prefixo
-        if msgLower:sub(1, 8) == "privado:" then
-            local texto = msg:sub(9)
-            local gui = garantirChatPrivado()
-            local scroll = gui:FindFirstChild("Painel", true) and gui.Painel:FindFirstChild("ScrollingFrame")
-            if scroll then
-                local msgFrame = Instance.new("Frame")
-                msgFrame.Size = UDim2.new(1, -8, 0, 32)
-                msgFrame.BackgroundTransparency = 1
-                msgFrame.Parent = scroll
-                local lbl = Instance.new("TextLabel")
-                lbl.Size = UDim2.new(1, 0, 1, 0)
-                lbl.BackgroundTransparency = 1
-                lbl.Text = "[Par] " .. texto
-                lbl.TextColor3 = Color3.fromRGB(255, 180, 220)
-                lbl.Font = Enum.Font.Gotham
-                lbl.TextSize = 14
-                lbl.TextXAlignment = Enum.TextXAlignment.Left
-                lbl.TextWrapped = true
-                lbl.Parent = msgFrame
-            end
-            debugPrint("Mensagem privada recebida:", texto)
+        -- Verifica se é comando do casal
+        if msgLower:sub(1, #PREFIXO) == PREFIXO:lower() then
+            local comando = msg:sub(#PREFIXO + 1)
+            processarComando(comando)
             return
         end
 
-        -- Frases românticas
+        -- Frases românticas (também disparam)
         if msgLower:find("мой мармелад") then
-            chuvaDeCoracoesNoPar()
+            chuvaEmMim()
             mostrarHUD("Abraço virtual recebido 💜", 3)
         elseif msgLower:find("my man") then
-            chuvaDeCoracoesNoPar()
+            chuvaEmMim()
             mostrarHUD("Abraço virtual recebido 💜", 3)
         elseif msgLower:find(":abraçar") or msgLower:find(":abracar") then
             tocarAnimacaoAbraco()
@@ -1290,7 +1296,7 @@ end
 -- INICIALIZAÇÃO
 -- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub V2.0...")
+    debugPrint("Iniciando Hub V3.0...")
 
     task.wait(1)
     if ESP_ATIVO then
@@ -1303,7 +1309,6 @@ local function iniciarHub()
     end
 
     Players.PlayerAdded:Connect(function(p)
-        debugPrint("Jogador entrou:", p.Name)
         if p.Name == nickDoOutro() then
             debugPrint("Par entrou!")
             task.wait(1)
@@ -1322,27 +1327,7 @@ local function iniciarHub()
 
     configurarChat()
 
-    -- ⭐ NOVO: monitoramento global de entrada/saída
-    -- Usa o Players do jogo atual (só funciona se tiver acesso)
-    -- Como Delta não tem acesso global fácil, usamos um polling local
-    task.spawn(function()
-        local ultimoStatus = nil
-        while true do
-            task.wait(5)
-            local par = encontrarPar()
-            local status = par and "online" or "offline"
-            if ultimoStatus ~= status then
-                if status == "online" and ultimoStatus ~= nil then
-                    mostrarHUD("💜 " .. nickDoOutro() .. " entrou no seu servidor!", 3)
-                elseif status == "offline" and ultimoStatus == "online" then
-                    mostrarHUD("😢 " .. nickDoOutro() .. " saiu do servidor", 3)
-                end
-                ultimoStatus = status
-            end
-        end
-    end)
-
-    debugPrint("Hub V2.0 iniciado com sucesso!")
+    debugPrint("Hub V3.0 iniciado com sucesso!")
 end
 
 -- ═══════════════════════════════════════════════════════════
