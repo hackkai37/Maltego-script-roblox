@@ -1,33 +1,30 @@
 --[[
     ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - VERSÃO DE TESTE 💜
-    Ultron (galeraejr2) & Luis_Alb22
+    💜 HUB DE CASAL - V2.0 💜
+    Ultron (galeraejr2) & Luis_Alb22 / Kyra
     ═══════════════════════════════════════════════════════════
-    COMO USAR:
-    1. Rode este script nos DOIS clientes (você e o Luis)
-    2. Se o par estiver no servidor, uma bolinha 💜 aparece
-    3. Clique na bolinha para abrir o menu
+    NOVIDADES V2.0:
+    - Chuva de corações agora usa TextLabels (mais confiável)
+    - Chat privado entre vocês
+    - Botões de abraço e coração na GUI
+    - Notificações de entrada/saída global
+    - Botão "Entrar no server do par"
+    - Trilha colorida no ESP (rosa/azul/vermelho-preto)
     ═══════════════════════════════════════════════════════════
 ]]
 
 -- ═══════════════════════════════════════════════════════════
--- ⚙️ CONFIGURAÇÕES (EDITE AQUI)
+-- ⚙️ CONFIGURAÇÕES
 -- ═══════════════════════════════════════════════════════════
-local MODO_DEBUG = true              -- true = mostra logs no console (use para testar)
-local MEU_NICK = "galeraejr2"        -- seu nick (Ultron)
-local NICK_PAR = "Luis_Alb22"        -- nick do seu amigo de teste (A maiúsculo!)
+local MODO_DEBUG = true
+local MEU_NICK = "galeraejr2"
+local NICK_PAR = "Luis_Alb22"        -- ⚠️ troque pelo nick da Kyra quando for mandar pra ela
+local NICK_KYRA = nil                -- (opcional, ativa depois)
 
--- 🔒 Kyra fica desativada por enquanto (ativa depois quando for mandar pra ela)
-local NICK_KYRA = nil                -- deixe nil para ignorar; ou coloque o nick dela depois
-
--- Frase que o par digita para te mandar coração
 local FRASE_PAR = "Мой Мармелад"
--- Frase que você digita para o par mandar coração
 local FRASE_SUA = "my man ❤"
--- Comando de abraço (qualquer um dos dois digita)
 local COMANDO_ABRACO = ":abraçar"
 
--- Textos do ESP (o que aparece em cima de cada um)
 local TEXTO_NO_AVATAR_PAR = "Par de Teste 💜"
 local TEXTO_NO_MEU_AVATAR = "Ultron ❤"
 
@@ -44,7 +41,7 @@ local TextChatService = game:GetService("TextChatService")
 local LocalPlayer = Players.LocalPlayer
 
 -- ═══════════════════════════════════════════════════════════
--- FUNÇÃO DE DEBUG
+-- DEBUG
 -- ═══════════════════════════════════════════════════════════
 local function debugPrint(...)
     if MODO_DEBUG then
@@ -52,12 +49,11 @@ local function debugPrint(...)
     end
 end
 
-debugPrint("Script iniciado. LocalPlayer:", LocalPlayer.Name)
-debugPrint("MODO_DEBUG:", MODO_DEBUG)
+debugPrint("Script V2.0 iniciado. LocalPlayer:", LocalPlayer.Name)
 debugPrint("Par configurado:", NICK_PAR)
 
 -- ═══════════════════════════════════════════════════════════
--- VERIFICA SE É UM DOS DOIS
+-- IDENTIDADE
 -- ═══════════════════════════════════════════════════════════
 local function souEu()
     return LocalPlayer.Name == MEU_NICK
@@ -71,7 +67,6 @@ local function souDoCasal()
     return souEu() or souPar()
 end
 
--- Retorna o nick do outro (o par)
 local function nickDoOutro()
     if souEu() then
         return NICK_PAR
@@ -81,9 +76,6 @@ local function nickDoOutro()
     return nil
 end
 
--- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: ENCONTRAR O PAR NO SERVIDOR
--- ═══════════════════════════════════════════════════════════
 local function encontrarPar()
     local nick = nickDoOutro()
     if not nick then return nil end
@@ -92,14 +84,79 @@ local function encontrarPar()
         debugPrint("Par encontrado:", par.Name)
         return par
     end
-    debugPrint("Par NÃO está no servidor:", nick)
     return nil
 end
 
 -- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: CRIAR HIGHLIGHT (ESP)
+-- HUD TEMPORÁRIO (mensagens de aviso)
 -- ═══════════════════════════════════════════════════════════
-local function criarHighlight(alvo)
+local HUD_GUI = nil
+local function garantirHUD()
+    if HUD_GUI and HUD_GUI.Parent then return HUD_GUI end
+    HUD_GUI = Instance.new("ScreenGui")
+    HUD_GUI.Name = "CasalHUD"
+    HUD_GUI.ResetOnSpawn = false
+    HUD_GUI.IgnoreGuiInset = true
+    HUD_GUI.DisplayOrder = 1000
+    HUD_GUI.Parent = CoreGui
+    return HUD_GUI
+end
+
+local function mostrarHUD(texto, duracao, cor)
+    duracao = duracao or 3
+    cor = cor or Color3.fromRGB(255, 100, 200)
+    local gui = garantirHUD()
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 340, 0, 60)
+    frame.Position = UDim2.new(0.5, -170, 0.08, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(40, 10, 55)
+    frame.BackgroundTransparency = 0.1
+    frame.BorderSizePixel = 0
+    frame.Parent = gui
+
+    local canto = Instance.new("UICorner")
+    canto.CornerRadius = UDim.new(0, 12)
+    canto.Parent = frame
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = cor
+    stroke.Thickness = 2
+    stroke.Parent = frame
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = texto
+    label.TextColor3 = Color3.fromRGB(255, 220, 240)
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 18
+    label.TextWrapped = true
+    label.Parent = frame
+
+    frame.Position = UDim2.new(0.5, -170, 0.04, 0)
+    frame.BackgroundTransparency = 1
+    TweenService:Create(frame, TweenInfo.new(0.4), {
+        Position = UDim2.new(0.5, -170, 0.08, 0),
+        BackgroundTransparency = 0.1
+    }):Play()
+
+    task.delay(duracao, function()
+        if frame and frame.Parent then
+            TweenService:Create(frame, TweenInfo.new(0.4), {
+                Position = UDim2.new(0.5, -170, 0.04, 0),
+                BackgroundTransparency = 1
+            }):Play()
+            task.wait(0.5)
+            if frame and frame.Parent then frame:Destroy() end
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- HIGHLIGHT (ESP)
+-- ═══════════════════════════════════════════════════════════
+local function criarHighlight(alvo, corFill, corOutline)
     if not alvo or not alvo.Character then return nil end
     local antigo = alvo.Character:FindFirstChild("CasalHighlight")
     if antigo then antigo:Destroy() end
@@ -107,24 +164,22 @@ local function criarHighlight(alvo)
     local h = Instance.new("Highlight")
     h.Name = "CasalHighlight"
     h.Adornee = alvo.Character
-    h.FillColor = Color3.fromRGB(255, 100, 200)
+    h.FillColor = corFill or Color3.fromRGB(255, 100, 200)
     h.FillTransparency = 0.7
-    h.OutlineColor = Color3.fromRGB(200, 100, 255)
+    h.OutlineColor = corOutline or Color3.fromRGB(200, 100, 255)
     h.OutlineTransparency = 0
     h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     h.Parent = alvo.Character
-    debugPrint("Highlight criado em:", alvo.Name)
     return h
 end
 
 -- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: CRIAR BILLBOARD (texto em cima do avatar)
+-- BILLBOARD (texto em cima do avatar)
 -- ═══════════════════════════════════════════════════════════
 local function criarBillboard(alvo, texto)
     if not alvo or not alvo.Character then return nil end
     local head = alvo.Character:FindFirstChild("Head")
     if not head then return nil end
-
     local antigo = head:FindFirstChild("CasalBillboard")
     if antigo then antigo:Destroy() end
 
@@ -147,137 +202,227 @@ local function criarBillboard(alvo, texto)
     label.TextSize = 22
     label.TextWrapped = true
     label.Parent = bb
-
-    debugPrint("Billboard criado em:", alvo.Name, "texto:", texto)
     return bb
 end
 
 -- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: CRIAR PARTÍCULAS DE CORAÇÃO NO AVATAR
+-- ⭐ NOVO: TRILHA DE PARTÍCULAS COLORIDA
 -- ═══════════════════════════════════════════════════════════
-local function criarParticulasCoracao(alvo)
+local TRILHA_ATIVA = true
+
+local function criarTrilha(alvo, cor)
     if not alvo or not alvo.Character then return nil end
     local root = alvo.Character:FindFirstChild("HumanoidRootPart")
     if not root then return nil end
-
-    local antigo = root:FindFirstChild("CasalParticulas")
+    local antigo = root:FindFirstChild("CasalTrilha")
     if antigo then antigo:Destroy() end
 
     local emitter = Instance.new("ParticleEmitter")
-    emitter.Name = "CasalParticulas"
-    emitter.Texture = "rbxassetid://5028857084"
-    emitter.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 100, 200)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 180, 220)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 100, 255)),
-    })
+    emitter.Name = "CasalTrilha"
+    emitter.Texture = "rbxassetid://243660364" -- textura de brilho/partícula
+    emitter.Color = ColorSequence.new(cor)
     emitter.Size = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.5),
+        NumberSequenceKeypoint.new(0, 1.2),
         NumberSequenceKeypoint.new(1, 0),
     })
     emitter.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.3),
+        NumberSequenceKeypoint.new(0, 0.2),
         NumberSequenceKeypoint.new(1, 1),
     })
-    emitter.Lifetime = NumberRange.new(1.5, 3)
-    emitter.Rate = 25
-    emitter.Speed = NumberRange.new(3, 6)
+    emitter.Lifetime = NumberRange.new(0.8, 1.5)
+    emitter.Rate = 40
+    emitter.Speed = NumberRange.new(1, 3)
     emitter.SpreadAngle = Vector2.new(180, 180)
     emitter.Rotation = NumberRange.new(0, 360)
-    emitter.RotSpeed = NumberRange.new(-90, 90)
-    emitter.LightEmission = 0.8
+    emitter.RotSpeed = NumberRange.new(-180, 180)
+    emitter.LightEmission = 1
     emitter.Parent = root
-
-    debugPrint("Partículas criadas em:", alvo.Name)
     return emitter
 end
 
--- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: CRIAR HUD DE MENSAGEM TEMPORÁRIA
--- ═══════════════════════════════════════════════════════════
-local HUD_GUI = nil
-local function garantirHUD()
-    if HUD_GUI and HUD_GUI.Parent then return HUD_GUI end
-    HUD_GUI = Instance.new("ScreenGui")
-    HUD_GUI.Name = "CasalHUD"
-    HUD_GUI.ResetOnSpawn = false
-    HUD_GUI.IgnoreGuiInset = true
-    HUD_GUI.Parent = CoreGui
-    return HUD_GUI
+-- Cores das trilhas
+local COR_ROSA = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 100, 200)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 180, 220)),
+})
+local COR_AZUL = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(80, 150, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 200, 255)),
+})
+local COR_VERMELHO_PRETO = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 30, 30)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(180, 0, 0)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 0, 0)),
+})
+
+-- Aplica trilha baseada em quem ativou
+local function aplicarTrilhaNoPar()
+    if not TRILHA_ATIVA then return end
+    local par = encontrarPar()
+    if not par or not par.Character then return end
+
+    -- Define a cor baseada em quem é o par
+    local corPar
+    if souEu() then
+        -- Eu sou o Ultron, então o par (ela) tem trilha ROSA
+        corPar = COR_ROSA
+    else
+        -- Sou o par (ela), então o Ultron tem trilha AZUL
+        corPar = COR_AZUL
+    end
+
+    -- Verifica se os DOIS estão com trilha ativa
+    -- Se sim, usa vermelho/preto
+    local parTemTrilha = par.Character:FindFirstChild("HumanoidRootPart")
+        and par.Character.HumanoidRootPart:FindFirstChild("CasalTrilha")
+    local euTenhoTrilha = LocalPlayer.Character
+        and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        and LocalPlayer.Character.HumanoidRootPart:FindFirstChild("CasalTrilha")
+
+    if parTemTrilha and euTenhoTrilha then
+        corPar = COR_VERMELHO_PRETO
+    end
+
+    criarTrilha(par, corPar)
+    debugPrint("Trilha aplicada no par com cor:", corPar == COR_ROSA and "rosa" or (corPar == COR_AZUL and "azul" or "vermelho/preto"))
 end
 
-local function mostrarHUD(texto, duracao)
-    duracao = duracao or 3
-    local gui = garantirHUD()
+local function aplicarTrilhaEmMim()
+    if not TRILHA_ATIVA then return end
+    if not LocalPlayer.Character then return end
 
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 320, 0, 60)
-    frame.Position = UDim2.new(0.5, -160, 0.12, 0)
-    frame.BackgroundColor3 = Color3.fromRGB(60, 15, 45)
-    frame.BackgroundTransparency = 0.1
-    frame.BorderSizePixel = 0
-    frame.Parent = gui
+    local corEu
+    if souEu() then
+        -- Eu sou Ultron, minha trilha é AZUL
+        corEu = COR_AZUL
+    else
+        -- Sou ela, minha trilha é ROSA
+        corEu = COR_ROSA
+    end
 
-    local canto = Instance.new("UICorner")
-    canto.CornerRadius = UDim.new(0, 12)
-    canto.Parent = frame
+    -- Verifica se o par também tem trilha
+    local par = encontrarPar()
+    local parTemTrilha = par and par.Character
+        and par.Character:FindFirstChild("HumanoidRootPart")
+        and par.Character.HumanoidRootPart:FindFirstChild("CasalTrilha")
 
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(255, 100, 200)
-    stroke.Thickness = 2
-    stroke.Parent = frame
+    if parTemTrilha then
+        corEu = COR_VERMELHO_PRETO
+    end
 
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, 0, 1, 0)
-    label.BackgroundTransparency = 1
-    label.Text = texto
-    label.TextColor3 = Color3.fromRGB(255, 220, 240)
-    label.Font = Enum.Font.GothamBold
-    label.TextSize = 20
-    label.TextWrapped = true
-    label.Parent = frame
+    criarTrilha(LocalPlayer, corEu)
+    debugPrint("Trilha aplicada em mim com cor:", corEu == COR_ROSA and "rosa" or (corEu == COR_AZUL and "azul" or "vermelho/preto"))
+end
 
-    frame.Position = UDim2.new(0.5, -160, 0.08, 0)
-    frame.BackgroundTransparency = 1
-    TweenService:Create(frame, TweenInfo.new(0.4), {
-        Position = UDim2.new(0.5, -160, 0.12, 0),
-        BackgroundTransparency = 0.1
-    }):Play()
+local function removerTrilhas()
+    local par = encontrarPar()
+    if par and par.Character then
+        local root = par.Character:FindFirstChild("HumanoidRootPart")
+        if root then
+            local p = root:FindFirstChild("CasalTrilha")
+            if p then p:Destroy() end
+        end
+    end
+    if LocalPlayer.Character then
+        local root = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if root then
+            local p = root:FindFirstChild("CasalTrilha")
+            if p then p:Destroy() end
+        end
+    end
+    debugPrint("Trilhas removidas")
+end
 
-    task.delay(duracao, function()
-        if frame and frame.Parent then
-            TweenService:Create(frame, TweenInfo.new(0.4), {
-                Position = UDim2.new(0.5, -160, 0.08, 0),
-                BackgroundTransparency = 1
+-- ═══════════════════════════════════════════════════════════
+-- ⭐ NOVO: CHUVA DE CORAÇÕES (agora com TextLabels - confiável)
+-- ═══════════════════════════════════════════════════════════
+local function criarChuvaNoAvatar(alvo, duracao)
+    if not alvo or not alvo.Character then return end
+    local root = alvo.Character:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    duracao = duracao or 8
+    local tempoFim = tick() + duracao
+    local emojis = {"💜", "💖", "💕", "💗", "❤️", "💘"}
+
+    task.spawn(function()
+        while tick() < tempoFim do
+            if not alvo.Character then break end
+            local r = alvo.Character:FindFirstChild("HumanoidRootPart")
+            if not r then break end
+
+            -- Cria um coração flutuante 3D no espaço
+            local billboard = Instance.new("BillboardGui")
+            billboard.Size = UDim2.new(0, 50, 0, 50)
+            billboard.AlwaysOnTop = true
+            billboard.Adornee = r
+
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.new(1, 0, 1, 0)
+            label.BackgroundTransparency = 1
+            label.Text = emojis[math.random(1, #emojis)]
+            label.TextColor3 = Color3.fromRGB(255, 150, 220)
+            label.Font = Enum.Font.GothamBold
+            label.TextSize = math.random(30, 55)
+            label.Parent = billboard
+
+            billboard.Parent = r
+
+            -- Posição inicial aleatória ao redor do avatar
+            local offset = Vector3.new(
+                math.random(-30, 30) / 10,
+                math.random(0, 20) / 10,
+                math.random(-30, 30) / 10
+            )
+            billboard.StudsOffset = offset
+
+            -- Animação de subida + fade
+            local alvoOffset = offset + Vector3.new(
+                math.random(-15, 15) / 10,
+                math.random(40, 80) / 10,
+                math.random(-15, 15) / 10
+            )
+
+            TweenService:Create(billboard, TweenInfo.new(2.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                StudsOffset = alvoOffset
             }):Play()
-            task.wait(0.5)
-            if frame and frame.Parent then frame:Destroy() end
+
+            task.delay(1.5, function()
+                TweenService:Create(label, TweenInfo.new(1), {TextTransparency = 1}):Play()
+            end)
+
+            task.delay(2.8, function()
+                if billboard and billboard.Parent then
+                    billboard:Destroy()
+                end
+            end)
+
+            task.wait(math.random(2, 5) / 10)
         end
     end)
+    debugPrint("Chuva de corações iniciada em:", alvo.Name)
 end
 
--- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: DISPARAR CHUVA DE CORAÇÕES NO PAR
--- ═══════════════════════════════════════════════════════════
 local function chuvaDeCoracoesNoPar()
     local par = encontrarPar()
     if not par then
-        debugPrint("Não foi possível disparar chuva: par ausente")
+        debugPrint("Par ausente para chuva")
+        mostrarHUD("Par não está no servidor 😢", 2)
         return
     end
-    local emitter = criarParticulasCoracao(par)
-    debugPrint("Chuva de corações disparada em:", par.Name)
-    task.delay(8, function()
-        if emitter and emitter.Parent then
-            emitter.Rate = 0
-            task.wait(3)
-            if emitter and emitter.Parent then emitter:Destroy() end
-        end
-    end)
+    criarChuvaNoAvatar(par, 8)
+    mostrarHUD("Chuva de Corações disparada! 💕", 2)
+end
+
+local function chuvaEmMim()
+    if LocalPlayer.Character then
+        criarChuvaNoAvatar(LocalPlayer, 8)
+        mostrarHUD("Chuva de Corações em você! 💕", 2)
+    end
 end
 
 -- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: TOCAR ANIMAÇÃO DE ABRAÇO
+-- ANIMAÇÃO DE ABRAÇO
 -- ═══════════════════════════════════════════════════════════
 local function tocarAnimacaoAbraco()
     local char = LocalPlayer.Character
@@ -301,6 +446,205 @@ local function tocarAnimacaoAbraco()
 end
 
 -- ═══════════════════════════════════════════════════════════
+-- ⭐ NOVO: CHAT PRIVADO
+-- ═══════════════════════════════════════════════════════════
+local CHAT_PRIVADO_GUI = nil
+local mensagensPrivadas = {}
+
+local function garantirChatPrivado()
+    if CHAT_PRIVADO_GUI and CHAT_PRIVADO_GUI.Parent then return CHAT_PRIVADO_GUI end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "CasalChatPrivado"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 998
+    gui.Parent = CoreGui
+    CHAT_PRIVADO_GUI = gui
+
+    -- Painel do chat (começa escondido, abre pelo menu)
+    local painel = Instance.new("Frame")
+    painel.Name = "Painel"
+    painel.Size = UDim2.new(0, 320, 0, 380)
+    painel.Position = UDim2.new(0.5, -160, 0.5, -190)
+    painel.BackgroundColor3 = Color3.fromRGB(25, 8, 35)
+    painel.BackgroundTransparency = 0.05
+    painel.BorderSizePixel = 0
+    painel.Visible = false
+    painel.Parent = gui
+
+    local cantoP = Instance.new("UICorner")
+    cantoP.CornerRadius = UDim.new(0, 14)
+    cantoP.Parent = painel
+
+    local strokeP = Instance.new("UIStroke")
+    strokeP.Color = Color3.fromRGB(255, 100, 200)
+    strokeP.Thickness = 2
+    strokeP.Parent = painel
+
+    local tituloP = Instance.new("TextLabel")
+    tituloP.Size = UDim2.new(1, 0, 0, 40)
+    tituloP.BackgroundTransparency = 1
+    tituloP.Text = "💬 Chat Privado 💬"
+    tituloP.TextColor3 = Color3.fromRGB(255, 200, 230)
+    tituloP.Font = Enum.Font.GothamBold
+    tituloP.TextSize = 18
+    tituloP.Parent = painel
+
+    local fecharP = Instance.new("TextButton")
+    fecharP.Size = UDim2.new(0, 28, 0, 28)
+    fecharP.Position = UDim2.new(1, -32, 0, 6)
+    fecharP.BackgroundColor3 = Color3.fromRGB(120, 30, 60)
+    fecharP.BorderSizePixel = 0
+    fecharP.Text = "✖"
+    fecharP.TextColor3 = Color3.fromRGB(255, 200, 230)
+    fecharP.Font = Enum.Font.GothamBold
+    fecharP.TextSize = 14
+    fecharP.Parent = painel
+    local cantoX = Instance.new("UICorner")
+    cantoX.CornerRadius = UDim.new(1, 0)
+    cantoX.Parent = fecharP
+    fecharP.MouseButton1Click:Connect(function()
+        painel.Visible = false
+    end)
+
+    -- Área de mensagens
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.new(0.95, 0, 0, 260)
+    scroll.Position = UDim2.new(0.025, 0, 0, 45)
+    scroll.BackgroundColor3 = Color3.fromRGB(15, 5, 25)
+    scroll.BackgroundTransparency = 0.3
+    scroll.BorderSizePixel = 0
+    scroll.ScrollBarThickness = 4
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.Parent = painel
+
+    local cantoScroll = Instance.new("UICorner")
+    cantoScroll.CornerRadius = UDim.new(0, 8)
+    cantoScroll.Parent = scroll
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 4)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = scroll
+
+    -- Campo de texto
+    local input = Instance.new("TextBox")
+    input.Size = UDim2.new(0.72, 0, 0, 36)
+    input.Position = UDim2.new(0.025, 0, 1, -42)
+    input.BackgroundColor3 = Color3.fromRGB(60, 20, 45)
+    input.BorderSizePixel = 0
+    input.PlaceholderText = "Digite sua mensagem..."
+    input.Text = ""
+    input.TextColor3 = Color3.fromRGB(255, 220, 240)
+    input.PlaceholderColor3 = Color3.fromRGB(180, 100, 150)
+    input.Font = Enum.Font.Gotham
+    input.TextSize = 14
+    input.Parent = painel
+    local cantoI = Instance.new("UICorner")
+    cantoI.CornerRadius = UDim.new(0, 8)
+    cantoI.Parent = input
+
+    local enviar = Instance.new("TextButton")
+    enviar.Size = UDim2.new(0.22, 0, 0, 36)
+    enviar.Position = UDim2.new(0.755, 0, 1, -42)
+    enviar.BackgroundColor3 = Color3.fromRGB(120, 30, 90)
+    enviar.BorderSizePixel = 0
+    enviar.Text = "Enviar"
+    enviar.TextColor3 = Color3.fromRGB(255, 220, 240)
+    enviar.Font = Enum.Font.GothamBold
+    enviar.TextSize = 14
+    enviar.Parent = painel
+    local cantoE = Instance.new("UICorner")
+    cantoE.CornerRadius = UDim.new(0, 8)
+    cantoE.Parent = enviar
+
+    -- Função de adicionar mensagem na lista
+    local function adicionarMensagem(autor, texto)
+        local msgFrame = Instance.new("Frame")
+        msgFrame.Size = UDim2.new(1, -8, 0, 32)
+        msgFrame.BackgroundTransparency = 1
+        msgFrame.Parent = scroll
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = "[" .. autor .. "] " .. texto
+        lbl.TextColor3 = (autor == LocalPlayer.Name) and Color3.fromRGB(150, 200, 255) or Color3.fromRGB(255, 180, 220)
+        lbl.Font = Enum.Font.Gotham
+        lbl.TextSize = 14
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.TextWrapped = true
+        lbl.Parent = msgFrame
+    end
+
+    -- Envio de mensagem
+    local function enviarMensagem()
+        local texto = input.Text
+        if texto and texto ~= "" then
+            table.insert(mensagensPrivadas, {autor = LocalPlayer.Name, texto = texto})
+            adicionarMensagem(LocalPlayer.Name, texto)
+            -- Também usa o chat do jogo com prefixo especial pra detectar no outro cliente
+            pcall(function()
+                game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(
+                    "PRIVADO:" .. texto, "All"
+                )
+            end)
+            input.Text = ""
+            debugPrint("Mensagem privada enviada:", texto)
+        end
+    end
+
+    enviar.MouseButton1Click:Connect(enviarMensagem)
+    input.FocusLost:Connect(function(enter)
+        if enter then enviarMensagem() end
+    end)
+
+    -- Guarda referências
+    gui:SetAttribute("PainelVisivel", false)
+    painel:SetAttribute("Abrir", false)
+
+    return gui
+end
+
+local function abrirChatPrivado()
+    local gui = garantirChatPrivado()
+    local painel = gui:FindFirstChild("Painel")
+    if painel then
+        painel.Visible = true
+        debugPrint("Chat privado aberto")
+    end
+end
+
+-- ═══════════════════════════════════════════════════════════
+-- ⭐ NOVO: ENTRAR NO SERVIDOR DO PAR
+-- ═══════════════════════════════════════════════════════════
+local function entrarNoServerDoPar()
+    local par = encontrarPar()
+    if par then
+        mostrarHUD("O par já está no seu servidor! 💜", 2)
+        return
+    end
+
+    -- Tenta usar o sistema de follow do Roblox
+    pcall(function()
+        local success, result = pcall(function()
+            return game:GetService("TeleportService"):GetPlayerPlaceInstanceAsync(
+                Players:GetUserIdFromNameAsync(nickDoOutro())
+            )
+        end)
+        if success and result then
+            TeleportService:TeleportToPlaceInstance(result.PlaceId, result.JobId)
+            mostrarHUD("Entrando no servidor do par... 🚀", 3)
+        else
+            mostrarHUD("Não foi possível entrar no server 😢", 3)
+        end
+    end)
+    debugPrint("Tentativa de entrar no servidor do par")
+end
+
+-- ═══════════════════════════════════════════════════════════
 -- ESTADO DO HUB
 -- ═══════════════════════════════════════════════════════════
 local ESP_ATIVO = true
@@ -308,22 +652,22 @@ local CHUVA_ATIVA = false
 local PRESENTE_ABERTO = false
 
 -- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: APLICAR ESP NO PAR
+-- APLICAR/REMOVER ESP
 -- ═══════════════════════════════════════════════════════════
 local function aplicarESPNoPar()
     local par = encontrarPar()
-    if not par then return end
-    if not par.Character then return end
+    if not par or not par.Character then return end
 
     local texto = souEu() and TEXTO_NO_AVATAR_PAR or TEXTO_NO_MEU_AVATAR
     criarHighlight(par)
     criarBillboard(par, texto)
+    if TRILHA_ATIVA then
+        aplicarTrilhaNoPar()
+        aplicarTrilhaEmMim()
+    end
     debugPrint("ESP aplicado no par:", par.Name)
 end
 
--- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: REMOVER ESP DO PAR
--- ═══════════════════════════════════════════════════════════
 local function removerESPDoPar()
     local par = encontrarPar()
     if not par or not par.Character then return end
@@ -335,12 +679,10 @@ local function removerESPDoPar()
         local bb = head:FindFirstChild("CasalBillboard")
         if bb then bb:Destroy() end
     end
+    removerTrilhas()
     debugPrint("ESP removido do par")
 end
 
--- ═══════════════════════════════════════════════════════════
--- FUNÇÃO: ATUALIZAR ESP QUANDO PAR RESPAWNAR
--- ═══════════════════════════════════════════════════════════
 local function monitorarPar(par)
     if not par then return end
     par.CharacterAdded:Connect(function(char)
@@ -353,7 +695,7 @@ local function monitorarPar(par)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- PRESENTE VISUAL (versão com carrossel de mensagens)
+-- PRESENTE VISUAL (carrossel - mantido)
 -- ═══════════════════════════════════════════════════════════
 local function abrirPresente()
     if PRESENTE_ABERTO then
@@ -380,7 +722,6 @@ local function abrirPresente()
     ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     ScreenGui.Parent = CoreGui
 
-    -- Fundo escuro
     local fundo = Instance.new("Frame")
     fundo.Size = UDim2.new(1, 0, 1, 0)
     fundo.BackgroundColor3 = Color3.fromRGB(15, 5, 25)
@@ -388,7 +729,6 @@ local function abrirPresente()
     fundo.BorderSizePixel = 0
     fundo.Parent = ScreenGui
 
-    -- Título
     local titulo = Instance.new("TextLabel")
     titulo.Size = UDim2.new(1, 0, 0, 70)
     titulo.Position = UDim2.new(0, 0, 0.08, 0)
@@ -401,7 +741,6 @@ local function abrirPresente()
     titulo.TextSize = 30
     titulo.Parent = ScreenGui
 
-    -- Subtítulo
     local subtitulo = Instance.new("TextLabel")
     subtitulo.Size = UDim2.new(1, 0, 0, 40)
     subtitulo.Position = UDim2.new(0, 0, 0.16, 0)
@@ -413,7 +752,6 @@ local function abrirPresente()
     subtitulo.TextSize = 20
     subtitulo.Parent = ScreenGui
 
-    -- Animação de pulso no título
     task.spawn(function()
         while ScreenGui.Parent do
             local t1 = TweenService:Create(titulo, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {TextColor3 = Color3.fromRGB(255, 100, 200)})
@@ -425,7 +763,6 @@ local function abrirPresente()
         end
     end)
 
-    -- Coração central
     local coracao = Instance.new("TextLabel")
     coracao.Size = UDim2.new(0, 200, 0, 200)
     coracao.Position = UDim2.new(0.5, -100, 0.30, -100)
@@ -447,7 +784,6 @@ local function abrirPresente()
         end
     end)
 
-    -- Brilho ao redor do coração
     local brilho = Instance.new("ImageLabel")
     brilho.Size = UDim2.new(0, 400, 0, 400)
     brilho.Position = UDim2.new(0.5, -200, 0.30, -200)
@@ -466,9 +802,7 @@ local function abrirPresente()
         end
     end)
 
-    -- ═══════════════════════════════════════════════════════
-    -- CARROSSEL DE MENSAGENS
-    -- ═══════════════════════════════════════════════════════
+    -- Carrossel
     local mensagens = {
         "Meu dia só começa quando você aparece 💜",
         "A primeira coisa que faço ao entrar em qualquer mapa é ver se você tá online 💖",
@@ -478,7 +812,6 @@ local function abrirPresente()
     local indiceAtual = 1
     local finalizado = false
 
-    -- Container da mensagem
     local msgContainer = Instance.new("Frame")
     msgContainer.Size = UDim2.new(0.85, 0, 0, 120)
     msgContainer.Position = UDim2.new(0.075, 0, 0.62, 0)
@@ -507,10 +840,8 @@ local function abrirPresente()
     mensagem.Font = Enum.Font.GothamMedium
     mensagem.TextSize = 18
     mensagem.TextWrapped = true
-    mensagem.TextTransparency = 0
     mensagem.Parent = msgContainer
 
-    -- Indicador de página (bolinhas)
     local indicador = Instance.new("Frame")
     indicador.Size = UDim2.new(0, 120, 0, 20)
     indicador.Position = UDim2.new(0.5, -60, 1, 6)
@@ -546,7 +877,6 @@ local function abrirPresente()
         TweenService:Create(mensagem, TweenInfo.new(0.25), {TextTransparency = 0}):Play()
     end
 
-    -- Seta esquerda
     local setaEsq = Instance.new("TextButton")
     setaEsq.Size = UDim2.new(0, 45, 0, 45)
     setaEsq.Position = UDim2.new(0, 5, 0.5, -22)
@@ -559,18 +889,15 @@ local function abrirPresente()
     setaEsq.TextSize = 24
     setaEsq.AutoButtonColor = false
     setaEsq.Parent = msgContainer
-
     local cantoSetaE = Instance.new("UICorner")
     cantoSetaE.CornerRadius = UDim.new(1, 0)
     cantoSetaE.Parent = setaEsq
-
     local strokeSetaE = Instance.new("UIStroke")
     strokeSetaE.Color = Color3.fromRGB(255, 100, 200)
     strokeSetaE.Thickness = 1.5
     strokeSetaE.Transparency = 0.5
     strokeSetaE.Parent = setaEsq
 
-    -- Seta direita
     local setaDir = Instance.new("TextButton")
     setaDir.Size = UDim2.new(0, 45, 0, 45)
     setaDir.Position = UDim2.new(1, -50, 0.5, -22)
@@ -583,36 +910,19 @@ local function abrirPresente()
     setaDir.TextSize = 24
     setaDir.AutoButtonColor = false
     setaDir.Parent = msgContainer
-
     local cantoSetaD = Instance.new("UICorner")
     cantoSetaD.CornerRadius = UDim.new(1, 0)
     cantoSetaD.Parent = setaDir
-
     local strokeSetaD = Instance.new("UIStroke")
     strokeSetaD.Color = Color3.fromRGB(255, 100, 200)
     strokeSetaD.Thickness = 1.5
     strokeSetaD.Transparency = 0.5
     strokeSetaD.Parent = setaDir
 
-    -- Hover das setas
-    setaEsq.MouseEnter:Connect(function()
-        TweenService:Create(setaEsq, TweenInfo.new(0.15), {BackgroundTransparency = 0}):Play()
-    end)
-    setaEsq.MouseLeave:Connect(function()
-        TweenService:Create(setaEsq, TweenInfo.new(0.15), {BackgroundTransparency = 0.2}):Play()
-    end)
-    setaDir.MouseEnter:Connect(function()
-        TweenService:Create(setaDir, TweenInfo.new(0.15), {BackgroundTransparency = 0}):Play()
-    end)
-    setaDir.MouseLeave:Connect(function()
-        TweenService:Create(setaDir, TweenInfo.new(0.15), {BackgroundTransparency = 0.2}):Play()
-    end)
-
-    -- Função de finalizar (mostra "спасибо" e some)
     local function finalizar()
         if finalizado then return end
         finalizado = true
-        debugPrint("Carrossel finalizado - mostrando спасибо")
+        debugPrint("Carrossel finalizado")
 
         TweenService:Create(msgContainer, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
         TweenService:Create(mensagem, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
@@ -639,22 +949,19 @@ local function abrirPresente()
 
         TweenService:Create(obrigado, TweenInfo.new(0.8), {TextTransparency = 0}):Play()
         task.wait(0.8)
-
         TweenService:Create(obrigado, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {TextSize = 60}):Play()
         task.wait(0.5)
         TweenService:Create(obrigado, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {TextSize = 48}):Play()
         task.wait(2)
-
         TweenService:Create(obrigado, TweenInfo.new(1), {TextTransparency = 1}):Play()
         task.wait(1)
 
         pcall(function() som:Stop() som:Destroy() end)
         ScreenGui:Destroy()
         PRESENTE_ABERTO = false
-        debugPrint("Presente fechado automaticamente após спасибо")
+        debugPrint("Presente fechado automaticamente")
     end
 
-    -- Clique na seta direita (avançar)
     setaDir.MouseButton1Click:Connect(function()
         if finalizado then return end
         if indiceAtual < #mensagens then
@@ -664,7 +971,6 @@ local function abrirPresente()
         end
     end)
 
-    -- Clique na seta esquerda (voltar)
     setaEsq.MouseButton1Click:Connect(function()
         if finalizado then return end
         if indiceAtual > 1 then
@@ -672,9 +978,7 @@ local function abrirPresente()
         end
     end)
 
-    -- ═══════════════════════════════════════════════════════
-    -- PARTÍCULAS DE CORAÇÕES FLUTUANDO
-    -- ═══════════════════════════════════════════════════════
+    -- Partículas flutuantes
     local function criarCoracaoFlutuante()
         local c = Instance.new("TextLabel")
         c.Size = UDim2.new(0, 40, 0, 40)
@@ -705,9 +1009,7 @@ local function abrirPresente()
         end
     end)
 
-    -- ═══════════════════════════════════════════════════════
-    -- BOTÃO DE SAIR
-    -- ═══════════════════════════════════════════════════════
+    -- Botão Sair
     local botaoSair = Instance.new("TextButton")
     botaoSair.Size = UDim2.new(0, 130, 0, 45)
     botaoSair.Position = UDim2.new(1, -150, 1, -70)
@@ -719,36 +1021,25 @@ local function abrirPresente()
     botaoSair.TextSize = 18
     botaoSair.AutoButtonColor = false
     botaoSair.Parent = ScreenGui
-
     local canto = Instance.new("UICorner")
     canto.CornerRadius = UDim.new(0, 10)
     canto.Parent = botaoSair
-
     local contorno = Instance.new("UIStroke")
     contorno.Color = Color3.fromRGB(255, 100, 200)
     contorno.Thickness = 1.5
     contorno.Transparency = 0.3
     contorno.Parent = botaoSair
-
-    botaoSair.MouseEnter:Connect(function()
-        TweenService:Create(botaoSair, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(120, 30, 90)}):Play()
-    end)
-    botaoSair.MouseLeave:Connect(function()
-        TweenService:Create(botaoSair, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(80, 20, 60)}):Play()
-    end)
-
     botaoSair.MouseButton1Click:Connect(function()
         pcall(function() som:Stop() som:Destroy() end)
         ScreenGui:Destroy()
         PRESENTE_ABERTO = false
-        debugPrint("Presente fechado manualmente")
     end)
 
-    debugPrint("Presente aberto com carrossel de mensagens")
+    debugPrint("Presente aberto")
 end
 
 -- ═══════════════════════════════════════════════════════════
--- MENU DO HUB (bolinha flutuante)
+-- ⭐ NOVO: MENU DO HUB COM MAIS BOTÕES
 -- ═══════════════════════════════════════════════════════════
 local function criarHub()
     if CoreGui:FindFirstChild("CasalHub") then
@@ -762,6 +1053,7 @@ local function criarHub()
     hubGui.DisplayOrder = 999
     hubGui.Parent = CoreGui
 
+    -- Bolinha
     local bolinha = Instance.new("TextButton")
     bolinha.Name = "Bolinha"
     bolinha.Size = UDim2.new(0, 55, 0, 55)
@@ -774,30 +1066,27 @@ local function criarHub()
     bolinha.TextSize = 28
     bolinha.AutoButtonColor = false
     bolinha.Parent = hubGui
-
     local cantoBol = Instance.new("UICorner")
     cantoBol.CornerRadius = UDim.new(1, 0)
     cantoBol.Parent = bolinha
-
     local strokeBol = Instance.new("UIStroke")
     strokeBol.Color = Color3.fromRGB(255, 100, 200)
     strokeBol.Thickness = 2
     strokeBol.Parent = bolinha
 
+    -- Menu (mais alto pra caber mais botões)
     local menu = Instance.new("Frame")
     menu.Name = "Menu"
-    menu.Size = UDim2.new(0, 250, 0, 320)
-    menu.Position = UDim2.new(0, 80, 0.5, -160)
+    menu.Size = UDim2.new(0, 260, 0, 470)
+    menu.Position = UDim2.new(0, 80, 0.5, -235)
     menu.BackgroundColor3 = Color3.fromRGB(30, 10, 40)
     menu.BackgroundTransparency = 0.05
     menu.BorderSizePixel = 0
     menu.Visible = false
     menu.Parent = hubGui
-
     local cantoMenu = Instance.new("UICorner")
     cantoMenu.CornerRadius = UDim.new(0, 14)
     cantoMenu.Parent = menu
-
     local strokeMenu = Instance.new("UIStroke")
     strokeMenu.Color = Color3.fromRGB(255, 100, 200)
     strokeMenu.Thickness = 2
@@ -813,10 +1102,24 @@ local function criarHub()
     tituloMenu.TextSize = 18
     tituloMenu.Parent = menu
 
-    local function criarBotaoMenu(texto, yPos, callback)
+    local scrollMenu = Instance.new("ScrollingFrame")
+    scrollMenu.Size = UDim2.new(0.95, 0, 0, 410)
+    scrollMenu.Position = UDim2.new(0.025, 0, 0, 45)
+    scrollMenu.BackgroundTransparency = 1
+    scrollMenu.BorderSizePixel = 0
+    scrollMenu.ScrollBarThickness = 3
+    scrollMenu.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scrollMenu.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scrollMenu.Parent = menu
+
+    local layoutMenu = Instance.new("UIListLayout")
+    layoutMenu.Padding = UDim.new(0, 6)
+    layoutMenu.SortOrder = Enum.SortOrder.LayoutOrder
+    layoutMenu.Parent = scrollMenu
+
+    local function criarBotaoMenu(texto, callback)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(0.9, 0, 0, 45)
-        btn.Position = UDim2.new(0.05, 0, 0, yPos)
+        btn.Size = UDim2.new(1, 0, 0, 42)
         btn.BackgroundColor3 = Color3.fromRGB(80, 20, 60)
         btn.BorderSizePixel = 0
         btn.Text = texto
@@ -824,12 +1127,11 @@ local function criarHub()
         btn.Font = Enum.Font.GothamBold
         btn.TextSize = 14
         btn.AutoButtonColor = false
-        btn.Parent = menu
+        btn.Parent = scrollMenu
 
         local c = Instance.new("UICorner")
         c.CornerRadius = UDim.new(0, 8)
         c.Parent = btn
-
         local s = Instance.new("UIStroke")
         s.Color = Color3.fromRGB(255, 100, 200)
         s.Thickness = 1.5
@@ -849,42 +1151,53 @@ local function criarHub()
         return btn
     end
 
-    criarBotaoMenu("💗 ESP de Coração", 55, function()
+    -- Botões
+    criarBotaoMenu("💗 ESP de Coração", function()
         ESP_ATIVO = not ESP_ATIVO
         if ESP_ATIVO then
             aplicarESPNoPar()
-            mostrarHUD("ESP de Coração ATIVADO 💗", 2)
+            mostrarHUD("ESP ATIVADO 💗", 2)
         else
             removerESPDoPar()
-            mostrarHUD("ESP de Coração DESATIVADO", 2)
+            mostrarHUD("ESP DESATIVADO", 2)
         end
     end)
 
-    criarBotaoMenu("💕 Chuva de Corações", 110, function()
-        CHUVA_ATIVA = true
+    criarBotaoMenu("💕 Chuva de Corações (no par)", function()
         chuvaDeCoracoesNoPar()
-        mostrarHUD("Chuva de Corações disparada! 💕", 2)
     end)
 
-    criarBotaoMenu("💝 Abrir Presente", 165, function()
+    criarBotaoMenu("💝 Chuva de Corações (em mim)", function()
+        chuvaEmMim()
+    end)
+
+    criarBotaoMenu("🤗 Abraço (animação)", function()
+        tocarAnimacaoAbraco()
+        mostrarHUD("Abraço enviado! 🤗", 2)
+    end)
+
+    criarBotaoMenu("💬 Chat Privado", function()
+        abrirChatPrivado()
+    end)
+
+    criarBotaoMenu("🎁 Abrir Presente", function()
         abrirPresente()
     end)
 
-    criarBotaoMenu("🚪 Fechar / Desativar", 220, function()
+    criarBotaoMenu("🚀 Entrar no server do par", function()
+        entrarNoServerDoPar()
+    end)
+
+    criarBotaoMenu("🚪 Fechar / Desativar", function()
         debugPrint("Fechando Hub...")
         ESP_ATIVO = false
         CHUVA_ATIVA = false
         removerESPDoPar()
-        local par = encontrarPar()
-        if par and par.Character then
-            local root = par.Character:FindFirstChild("HumanoidRootPart")
-            if root then
-                local p = root:FindFirstChild("CasalParticulas")
-                if p then p:Destroy() end
-            end
-        end
         if CoreGui:FindFirstChild("KyraPresente") then
             CoreGui["KyraPresente"]:Destroy()
+        end
+        if CoreGui:FindFirstChild("CasalChatPrivado") then
+            CoreGui["CasalChatPrivado"]:Destroy()
         end
         PRESENTE_ABERTO = false
         hubGui:Destroy()
@@ -901,21 +1214,17 @@ local function criarHub()
     fecharMenu.Font = Enum.Font.GothamBold
     fecharMenu.TextSize = 16
     fecharMenu.Parent = menu
-
     local cantoX = Instance.new("UICorner")
     cantoX.CornerRadius = UDim.new(1, 0)
     cantoX.Parent = fecharMenu
-
     fecharMenu.MouseButton1Click:Connect(function()
         menu.Visible = false
-        debugPrint("Menu fechado")
     end)
 
     local menuAberto = false
     bolinha.MouseButton1Click:Connect(function()
         menuAberto = not menuAberto
         menu.Visible = menuAberto
-        debugPrint("Menu:", menuAberto and "aberto" or "fechado")
     end)
 
     task.spawn(function()
@@ -931,23 +1240,46 @@ local function criarHub()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- DETECÇÃO DE CHAT
+-- DETECÇÃO DE CHAT (público + privado)
 -- ═══════════════════════════════════════════════════════════
 local function configurarChat()
     LocalPlayer.Chatted:Connect(function(msg)
         local msgLower = msg:lower()
-        debugPrint("Chat detectado (LocalPlayer):", msg)
+        debugPrint("Chat detectado:", msg)
 
+        -- Chat privado com prefixo
+        if msgLower:sub(1, 8) == "privado:" then
+            local texto = msg:sub(9)
+            local gui = garantirChatPrivado()
+            local scroll = gui:FindFirstChild("Painel", true) and gui.Painel:FindFirstChild("ScrollingFrame")
+            if scroll then
+                local msgFrame = Instance.new("Frame")
+                msgFrame.Size = UDim2.new(1, -8, 0, 32)
+                msgFrame.BackgroundTransparency = 1
+                msgFrame.Parent = scroll
+                local lbl = Instance.new("TextLabel")
+                lbl.Size = UDim2.new(1, 0, 1, 0)
+                lbl.BackgroundTransparency = 1
+                lbl.Text = "[Par] " .. texto
+                lbl.TextColor3 = Color3.fromRGB(255, 180, 220)
+                lbl.Font = Enum.Font.Gotham
+                lbl.TextSize = 14
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextWrapped = true
+                lbl.Parent = msgFrame
+            end
+            debugPrint("Mensagem privada recebida:", texto)
+            return
+        end
+
+        -- Frases românticas
         if msgLower:find("мой мармелад") then
-            debugPrint("Frase do par detectada! Disparando chuva...")
             chuvaDeCoracoesNoPar()
             mostrarHUD("Abraço virtual recebido 💜", 3)
         elseif msgLower:find("my man") then
-            debugPrint("Sua frase detectada! Disparando chuva...")
             chuvaDeCoracoesNoPar()
             mostrarHUD("Abraço virtual recebido 💜", 3)
         elseif msgLower:find(":abraçar") or msgLower:find(":abracar") then
-            debugPrint("Comando de abraço detectado!")
             tocarAnimacaoAbraco()
             mostrarHUD("Abraço enviado! 🤗", 3)
         end
@@ -955,10 +1287,10 @@ local function configurarChat()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- INICIALIZAÇÃO DO HUB
+-- INICIALIZAÇÃO
 -- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub...")
+    debugPrint("Iniciando Hub V2.0...")
 
     task.wait(1)
     if ESP_ATIVO then
@@ -973,7 +1305,7 @@ local function iniciarHub()
     Players.PlayerAdded:Connect(function(p)
         debugPrint("Jogador entrou:", p.Name)
         if p.Name == nickDoOutro() then
-            debugPrint("Par entrou no servidor!")
+            debugPrint("Par entrou!")
             task.wait(1)
             monitorarPar(p)
             if ESP_ATIVO then aplicarESPNoPar() end
@@ -983,25 +1315,44 @@ local function iniciarHub()
 
     Players.PlayerRemoving:Connect(function(p)
         if p.Name == nickDoOutro() then
-            debugPrint("Par saiu do servidor")
+            debugPrint("Par saiu")
             mostrarHUD("Seu par saiu do servidor 😢", 3)
         end
     end)
 
     configurarChat()
 
-    debugPrint("Hub iniciado com sucesso!")
+    -- ⭐ NOVO: monitoramento global de entrada/saída
+    -- Usa o Players do jogo atual (só funciona se tiver acesso)
+    -- Como Delta não tem acesso global fácil, usamos um polling local
+    task.spawn(function()
+        local ultimoStatus = nil
+        while true do
+            task.wait(5)
+            local par = encontrarPar()
+            local status = par and "online" or "offline"
+            if ultimoStatus ~= status then
+                if status == "online" and ultimoStatus ~= nil then
+                    mostrarHUD("💜 " .. nickDoOutro() .. " entrou no seu servidor!", 3)
+                elseif status == "offline" and ultimoStatus == "online" then
+                    mostrarHUD("😢 " .. nickDoOutro() .. " saiu do servidor", 3)
+                end
+                ultimoStatus = status
+            end
+        end
+    end)
+
+    debugPrint("Hub V2.0 iniciado com sucesso!")
 end
 
 -- ═══════════════════════════════════════════════════════════
 -- PONTO DE ENTRADA
 -- ═══════════════════════════════════════════════════════════
 if souDoCasal() then
-    debugPrint("✅ LocalPlayer reconhecido como do casal:", LocalPlayer.Name)
+    debugPrint("✅ Reconhecido como do casal:", LocalPlayer.Name)
     criarHub()
     iniciarHub()
 else
-    debugPrint("⚠️ LocalPlayer NÃO é do casal:", LocalPlayer.Name)
-    debugPrint("Mostrando presente visual padrão como fallback...")
+    debugPrint("⚠️ Não é do casal:", LocalPlayer.Name)
     abrirPresente()
 end
