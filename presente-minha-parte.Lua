@@ -1,34 +1,50 @@
 --[[
     ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - V5.3 FINAL 💜
-    Executando como: galeraejr2 (Ultron)
+    💜 HUB DE CASAL - V6.2 (VERSÃO ÚNICA - AUTO-DETECT) 💜
     ═══════════════════════════════════════════════════════════
-    NOVIDADES V5.3:
-    - Timestamp em milissegundos (corrige chat/chuva de vez)
-    - Abraço com puxão + limite de 6 studs
-    - Rádio de "Abraço Infinito" no menu
-    - Chuva cruzada garantida dos 2 lados
+    - NÃO precisa editar nada no topo. O script se auto-detecta.
+    - galeraejr2  ->  vê o Luis como par
+    - Luis_Alb22  ->  vê o Ultron como par
+    - (Kyra)      ->  descomente e ative quando for a vez
     ═══════════════════════════════════════════════════════════
 ]]
 
 -- ═══════════════════════════════════════════════════════════
--- ⚙️ CONFIGURAÇÕES
+-- ⚙️ CONFIGURAÇÕES FIXAS (mesmas pra todos)
 -- ═══════════════════════════════════════════════════════════
 local MODO_DEBUG = true
-local MEU_NICK = "galeraejr2"
-local NICK_PAR = "Luis_Alb22"
-
 local BIN_ID = "6b25e03026847e55ce63adf4"
 local API_KEY = "$2a$10$bq9SGXhVn3K/Ca8oarJXLups4zRcPNmVSH2cvIuUxfpZEVWhYPAj2"
 
-local TEXTO_NO_AVATAR_PAR = "Par de Teste 💜"
-local TEXTO_NO_MEU_AVATAR = "Ultron ❤"
+-- ⭐ Lista de usuários do casal (adicione a Kyra aqui quando for a vez)
+local USUARIOS = {
+    galeraejr2 = { parceiro = "Luis_Alb22", titulo = "Ultron ❤",        apelido = "Ultron" },
+    Luis_Alb22 = { parceiro = "galeraejr2", titulo = "Par de Teste 💜", apelido = "Luis"   },
+    -- Quando for a Kyra, descomente:
+    -- NICK_KYRA_AQUI = { parceiro = "galeraejr2", titulo = "My Man ❤", apelido = "Kyra" },
+}
 
+-- ⚙️ Distâncias / tempos
+local DISTANCIA_ABRACO = 6
+local DISTANCIA_HEADSIT = 6
+local TEMPO_ESPERA_ABRACO = 2
+local TEMPO_ABRACO_DURACAO = 5
+
+-- ⭐ IDs de animação
+local ID_ANIM_HEADSIT = "rbxassetid://123524329968844"
+local ID_ANIM_ESPERA_ABRACO = "rbxassetid://0"
+local ABRACO_IDS = {
+    "rbxassetid://283545583",
+    "rbxassetid://225975820",
+}
+
+-- 🌸 Textura das pétalas de lótus
+local TEXTURA_LOTUS = "rbxassetid://14715974265"
+
+-- ⏱️ Polling inteligente
 local POLLING_LENTO = 15
 local POLLING_NORMAL = 3
 local POLLING_RAPIDO = 1
-
-local DISTANCIA_ABRACO = 6 -- studs máximos para abraçar
 
 -- ═══════════════════════════════════════════════════════════
 -- SERVIÇOS
@@ -46,30 +62,27 @@ local function debugPrint(...)
     if MODO_DEBUG then print("[DEBUG]", ...) end
 end
 
--- ⭐ Função de timestamp em milissegundos (resolve o bug de empate!)
 local function agoraMs()
     return os.time() * 1000 + math.floor((os.clock() % 1) * 1000)
 end
 
-debugPrint("Script V5.3 iniciado. LocalPlayer:", LocalPlayer.Name)
-
 -- ═══════════════════════════════════════════════════════════
--- IDENTIDADE
+-- ⭐ AUTO-DETECÇÃO (o pulo do gato)
 -- ═══════════════════════════════════════════════════════════
-local function souEu() return LocalPlayer.Name == MEU_NICK end
-local function souPar() return LocalPlayer.Name == NICK_PAR end
-local function souDoCasal() return souEu() or souPar() end
+local MEU_PERFIL = USUARIOS[LocalPlayer.Name]
+local NICK_PAR = MEU_PERFIL and MEU_PERFIL.parceiro or nil
+local TEXTO_NO_MEU_AVATAR = MEU_PERFIL and MEU_PERFIL.titulo or "Parceiro ❤"
+local TEXTO_NO_AVATAR_PAR = (NICK_PAR and USUARIOS[NICK_PAR] and USUARIOS[NICK_PAR].titulo) or "Parceiro 💜"
 
-local function nickDoOutro()
-    if souEu() then return NICK_PAR end
-    if souPar() then return MEU_NICK end
-    return nil
-end
+debugPrint("Auto-detect: sou", LocalPlayer.Name, "| meu par:", NICK_PAR or "NENHUM")
+debugPrint("Texto no meu avatar:", TEXTO_NO_MEU_AVATAR)
+debugPrint("Texto no avatar do par:", TEXTO_NO_AVATAR_PAR)
+
+local function souDoCasal() return MEU_PERFIL ~= nil end
 
 local function encontrarPar()
-    local nick = nickDoOutro()
-    if not nick then return nil end
-    return Players:FindFirstChild(nick)
+    if not NICK_PAR then return nil end
+    return Players:FindFirstChild(NICK_PAR)
 end
 
 -- ═══════════════════════════════════════════════════════════
@@ -80,7 +93,6 @@ local function httpGet(url, headers)
         return request({ Url = url, Method = "GET", Headers = headers or {} })
     end)
     if ok and res then return res.StatusCode, res.Body end
-    debugPrint("HTTP GET falhou:", res)
     return nil, nil
 end
 
@@ -89,12 +101,11 @@ local function httpPut(url, body, headers)
         return request({ Url = url, Method = "PUT", Headers = headers or {}, Body = body })
     end)
     if ok and res then return res.StatusCode, res.Body end
-    debugPrint("HTTP PUT falhou:", res)
     return nil, nil
 end
 
 -- ═══════════════════════════════════════════════════════════
--- COMUNICAÇÃO VIA JSONBIN
+-- JSONBIN
 -- ═══════════════════════════════════════════════════════════
 local JSONBIN_URL = "https://api.jsonbin.io/v3/b/" .. BIN_ID
 
@@ -104,9 +115,7 @@ local function lerEstadoRemoto()
         ["X-Bin-Meta"] = "false"
     })
     if status == 200 and body then
-        local ok, data = pcall(function()
-            return HttpService:JSONDecode(body)
-        end)
+        local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
         if ok and data then return data end
     end
     return nil
@@ -122,38 +131,25 @@ local function escreverEstadoRemoto(novoEstado)
 end
 
 local ULTIMA_ATIVIDADE = 0
-local function marcarAtividade()
-    ULTIMA_ATIVIDADE = os.time()
-end
+local function marcarAtividade() ULTIMA_ATIVIDADE = os.time() end
 
 local function enviarComando(acao, dadosExtras)
-    debugPrint("Enviando comando via JSONBin:", acao)
     marcarAtividade()
     local estado = lerEstadoRemoto() or { ultimoComando = "", timestamp = 0, remetente = "", chat = {} }
-    
     estado.ultimoComando = acao
     estado.dados = dadosExtras or {}
     estado.timestamp = agoraMs()
     estado.remetente = LocalPlayer.Name
     if not estado.chat then estado.chat = {} end
-
     return escreverEstadoRemoto(estado)
 end
 
 local function enviarMensagemPrivada(texto)
-    debugPrint("Enviando mensagem privada:", texto)
     marcarAtividade()
     local estado = lerEstadoRemoto() or { ultimoComando = "", timestamp = 0, remetente = "", chat = {} }
     if not estado.chat then estado.chat = {} end
-
-    table.insert(estado.chat, {
-        de = LocalPlayer.Name,
-        texto = texto,
-        ts = agoraMs()
-    })
-
+    table.insert(estado.chat, { de = LocalPlayer.Name, texto = texto, ts = agoraMs() })
     if #estado.chat > 50 then table.remove(estado.chat, 1) end
-
     estado.remetente = LocalPlayer.Name
     estado.timestamp = agoraMs()
     escreverEstadoRemoto(estado)
@@ -178,7 +174,6 @@ local function mostrarHUD(texto, duracao, cor)
     duracao = duracao or 3
     cor = cor or Color3.fromRGB(255, 100, 200)
     local gui = garantirHUD()
-
     local frame = Instance.new("Frame")
     frame.Size = UDim2.new(0, 340, 0, 60)
     frame.Position = UDim2.new(0.5, -170, 0.08, 0)
@@ -186,10 +181,8 @@ local function mostrarHUD(texto, duracao, cor)
     frame.BackgroundTransparency = 0.1
     frame.BorderSizePixel = 0
     frame.Parent = gui
-
     local canto = Instance.new("UICorner", frame); canto.CornerRadius = UDim.new(0, 12)
     local stroke = Instance.new("UIStroke", frame); stroke.Color = cor; stroke.Thickness = 2
-
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(1, 0, 1, 0)
     label.BackgroundTransparency = 1
@@ -199,14 +192,12 @@ local function mostrarHUD(texto, duracao, cor)
     label.TextSize = 18
     label.TextWrapped = true
     label.Parent = frame
-
     frame.Position = UDim2.new(0.5, -170, 0.04, 0)
     frame.BackgroundTransparency = 1
     TweenService:Create(frame, TweenInfo.new(0.4), {
         Position = UDim2.new(0.5, -170, 0.08, 0),
         BackgroundTransparency = 0.1
     }):Play()
-
     task.delay(duracao, function()
         if frame and frame.Parent then
             TweenService:Create(frame, TweenInfo.new(0.4), {
@@ -222,29 +213,27 @@ end
 -- ═══════════════════════════════════════════════════════════
 -- ESP
 -- ═══════════════════════════════════════════════════════════
-local function criarHighlight(alvo, corFill, corOutline)
-    if not alvo or not alvo.Character then return nil end
+local function criarHighlight(alvo)
+    if not alvo or not alvo.Character then return end
     local antigo = alvo.Character:FindFirstChild("CasalHighlight")
     if antigo then antigo:Destroy() end
     local h = Instance.new("Highlight")
     h.Name = "CasalHighlight"
     h.Adornee = alvo.Character
-    h.FillColor = corFill or Color3.fromRGB(255, 100, 200)
+    h.FillColor = Color3.fromRGB(255, 100, 200)
     h.FillTransparency = 0.7
-    h.OutlineColor = corOutline or Color3.fromRGB(200, 100, 255)
+    h.OutlineColor = Color3.fromRGB(200, 100, 255)
     h.OutlineTransparency = 0
     h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     h.Parent = alvo.Character
-    return h
 end
 
 local function criarBillboard(alvo, texto)
-    if not alvo or not alvo.Character then return nil end
+    if not alvo or not alvo.Character then return end
     local head = alvo.Character:FindFirstChild("Head")
-    if not head then return nil end
+    if not head then return end
     local antigo = head:FindFirstChild("CasalBillboard")
     if antigo then antigo:Destroy() end
-
     local bb = Instance.new("BillboardGui")
     bb.Name = "CasalBillboard"
     bb.Adornee = head
@@ -252,7 +241,6 @@ local function criarBillboard(alvo, texto)
     bb.StudsOffset = Vector3.new(0, 2.5, 0)
     bb.AlwaysOnTop = true
     bb.Parent = head
-
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(1, 0, 1, 0)
     label.BackgroundTransparency = 1
@@ -264,178 +252,117 @@ local function criarBillboard(alvo, texto)
     label.TextSize = 22
     label.TextWrapped = true
     label.Parent = bb
-    return bb
 end
 
 -- ═══════════════════════════════════════════════════════════
--- TRILHA
+-- LÓTUS
 -- ═══════════════════════════════════════════════════════════
-local TRILHA_ATIVA = true
+local LOTUS_ATIVA = true
 
-local function limparTrilha(alvo)
+local function limparLotus(alvo)
     if not alvo or not alvo.Character then return end
     for _, obj in ipairs(alvo.Character:GetDescendants()) do
-        if obj.Name:find("CasalTrilha") or obj.Name:find("CasalBeam") then
-            obj:Destroy()
-        end
+        if obj.Name:find("CasalLotus") then obj:Destroy() end
     end
 end
 
-local function criarTrailNoAvatar(alvo, cor)
-    if not alvo or not alvo.Character then return false end
+local function criarLotusNoAvatar(alvo, cor)
+    if not alvo or not alvo.Character then return end
     local char = alvo.Character
     local hrp = char:FindFirstChild("HumanoidRootPart")
-    local rightFoot = char:FindFirstChild("RightFoot") or char:FindFirstChild("Right Leg")
-    if not hrp or not rightFoot then return false end
+    if not hrp then return end
+    limparLotus(alvo)
 
-    limparTrilha(alvo)
+    local att = Instance.new("Attachment")
+    att.Name = "CasalLotusAtt"
+    att.Position = Vector3.new(0, 1, 0)
+    att.Parent = hrp
 
-    local att1 = Instance.new("Attachment")
-    att1.Name = "CasalTrilhaAtt1"
-    att1.Position = Vector3.new(0, 0.5, 0)
-    att1.Parent = hrp
-
-    local att2 = Instance.new("Attachment")
-    att2.Name = "CasalTrilhaAtt2"
-    att2.Position = Vector3.new(0, 0, 0)
-    att2.Parent = rightFoot
-
-    local trail = Instance.new("Trail")
-    trail.Name = "CasalTrilha"
-    trail.Attachment0 = att1
-    trail.Attachment1 = att2
-    trail.Lifetime = 1.5
-    trail.MinLength = 0.1
-    trail.Color = ColorSequence.new(cor)
-    trail.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0),
-        NumberSequenceKeypoint.new(0.5, 0.5),
-        NumberSequenceKeypoint.new(1, 1),
-    })
-    trail.WidthScale = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 1),
+    local emitter = Instance.new("ParticleEmitter")
+    emitter.Name = "CasalLotus"
+    emitter.Texture = TEXTURA_LOTUS
+    emitter.Color = ColorSequence.new(cor)
+    emitter.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1.8),
+        NumberSequenceKeypoint.new(0.5, 1.2),
         NumberSequenceKeypoint.new(1, 0),
     })
-    trail.LightEmission = 1
-    trail.FaceCamera = true
-    trail.Enabled = true
-    trail.Parent = char
-
-    return true
-end
-
-local COR_ROSA = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 100, 200)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 180, 220)),
-})
-local COR_AZUL = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(80, 150, 255)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 200, 255)),
-})
-local COR_VERMELHO_PRETO = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 30, 30)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(180, 0, 0)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 0, 0)),
-})
-
-local function aplicarTrilhaNoPar()
-    if not TRILHA_ATIVA then return end
-    local par = encontrarPar()
-    if not par or not par.Character then return end
-    local corPar = souEu() and COR_ROSA or COR_AZUL
-    local parTemTrilha = par.Character:FindFirstChild("CasalTrilha") ~= nil
-    local euTenhoTrilha = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("CasalTrilha") ~= nil
-    if parTemTrilha and euTenhoTrilha then corPar = COR_VERMELHO_PRETO end
-    criarTrailNoAvatar(par, corPar)
-end
-
-local function aplicarTrilhaEmMim()
-    if not TRILHA_ATIVA then return end
-    if not LocalPlayer.Character then return end
-    local corEu = souEu() and COR_AZUL or COR_ROSA
-    local par = encontrarPar()
-    local parTemTrilha = par and par.Character and par.Character:FindFirstChild("CasalTrilha") ~= nil
-    if parTemTrilha then corEu = COR_VERMELHO_PRETO end
-    criarTrailNoAvatar(LocalPlayer, corEu)
-end
-
-local function removerTrilhas()
-    local par = encontrarPar()
-    if par then limparTrilha(par) end
-    limparTrilha(LocalPlayer)
-end
-
--- ═══════════════════════════════════════════════════════════
--- CHUVA DE CORAÇÕES
--- ═══════════════════════════════════════════════════════════
-local function criarChuvaNoAvatar(alvo, duracao)
-    if not alvo then return end
-    duracao = duracao or 8
-    local tempoFim = os.time() + duracao
-    local emojis = {"💜", "💖", "💕", "💗", "❤️", "💘"}
+    emitter.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0),
+        NumberSequenceKeypoint.new(0.7, 0.3),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    emitter.Lifetime = NumberRange.new(1.8, 2.6)
+    emitter.Rate = 25
+    emitter.Speed = NumberRange.new(0.6, 1.4)
+    emitter.SpreadAngle = Vector2.new(360, 360)
+    emitter.Rotation = NumberRange.new(0, 360)
+    emitter.RotSpeed = NumberRange.new(-120, 120)
+    emitter.LightEmission = 0.9
+    emitter.Shape = Enum.ParticleEmitterShape.Disc
+    emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+    emitter.Radius = 2.2
+    emitter.Parent = att
 
     task.spawn(function()
-        while os.time() < tempoFim do
-            -- Re-checa personagem toda iteração (se respawnar, continua)
-            local char = alvo.Character
-            local r = char and char:FindFirstChild("HumanoidRootPart")
-            if r then
-                local billboard = Instance.new("BillboardGui")
-                billboard.Size = UDim2.new(0, 50, 0, 50)
-                billboard.AlwaysOnTop = true
-                billboard.Adornee = r
-
-                local label = Instance.new("TextLabel")
-                label.Size = UDim2.new(1, 0, 1, 0)
-                label.BackgroundTransparency = 1
-                label.Text = emojis[math.random(1, #emojis)]
-                label.TextColor3 = Color3.fromRGB(255, 150, 220)
-                label.Font = Enum.Font.GothamBold
-                label.TextSize = math.random(30, 55)
-                label.Parent = billboard
-
-                billboard.Parent = r
-                local offset = Vector3.new(math.random(-30, 30) / 10, math.random(0, 20) / 10, math.random(-30, 30) / 10)
-                billboard.StudsOffset = offset
-
-                local alvoOffset = offset + Vector3.new(math.random(-15, 15) / 10, math.random(40, 80) / 10, math.random(-15, 15) / 10)
-                TweenService:Create(billboard, TweenInfo.new(2.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {StudsOffset = alvoOffset}):Play()
-
-                task.delay(1.5, function()
-                    pcall(function() TweenService:Create(label, TweenInfo.new(1), {TextTransparency = 1}):Play() end)
-                end)
-                task.delay(2.8, function()
-                    if billboard and billboard.Parent then billboard:Destroy() end
-                end)
-            end
-            task.wait(0.15)
+        local t = 0
+        while emitter.Parent and emitter.Enabled do
+            t = t + 0.05
+            local raio = 2.2
+            att.Position = Vector3.new(math.cos(t * 2) * raio, 1, math.sin(t * 2) * raio)
+            task.wait(0.05)
         end
     end)
 end
 
-local function chuvaEmMim()
-    criarChuvaNoAvatar(LocalPlayer, 8)
-end
+local COR_ROSA = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 140, 200)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 210, 240)),
+})
+local COR_AZUL = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(110, 180, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 230, 255)),
+})
+local COR_VERMELHO_PRETO = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 60, 60)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(170, 0, 0)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(50, 0, 0)),
+})
 
-local function chuvaNoPar()
+local function aplicarLotusEmMim()
+    if not LOTUS_ATIVA or not LocalPlayer.Character then return end
+    local corEu = souDoCasal() and COR_AZUL or COR_ROSA
     local par = encontrarPar()
-    if par then criarChuvaNoAvatar(par, 8) end
+    local parTem = par and par.Character and par.Character:FindFirstChild("CasalLotus", true) ~= nil
+    if parTem then corEu = COR_VERMELHO_PRETO end
+    criarLotusNoAvatar(LocalPlayer, corEu)
+end
+
+local function aplicarLotusNoPar()
+    if not LOTUS_ATIVA then return end
+    local par = encontrarPar()
+    if not par or not par.Character then return end
+    local corPar = COR_ROSA
+    local euTenho = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("CasalLotus", true) ~= nil
+    if euTenho then corPar = COR_VERMELHO_PRETO end
+    criarLotusNoAvatar(par, corPar)
+end
+
+local function aplicarLotusNosDois()
+    aplicarLotusEmMim()
+    aplicarLotusNoPar()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ⭐ ABRAÇO COM PUXÃO + LIMITE DE 6 STUDS + LOOP
+-- ABRAÇO
 -- ═══════════════════════════════════════════════════════════
-local ABRACO_IDS = {
-    "rbxassetid://283545583",
-    "rbxassetid://225975820",
-}
+local ABRACO_LOOP = false
+local ABRACO_EM_ESPERA = false
+local ABRACO_ATIVO = false
 
-local ABRACO_INFINITO = false -- controlado pelo rádio
-local ABRACO_ATIVO = false    -- se está abraçando agora
-
-local function distanciaEntre(alvo1, alvo2)
-    if not alvo1 or not alvo2 then return math.huge end
-    local c1, c2 = alvo1.Character, alvo2.Character
+local function distanciaEntre(a, b)
+    if not a or not b then return math.huge end
+    local c1, c2 = a.Character, b.Character
     if not c1 or not c2 then return math.huge end
     local r1 = c1:FindFirstChild("HumanoidRootPart")
     local r2 = c2:FindFirstChild("HumanoidRootPart")
@@ -443,17 +370,24 @@ local function distanciaEntre(alvo1, alvo2)
     return (r1.Position - r2.Position).Magnitude
 end
 
-local function tocarAnimacaoAbraco(alvo, paraDeLoopar)
+local function parEstaNaFrente()
+    local par = encontrarPar()
+    if not par or not LocalPlayer.Character or not par.Character then return false end
+    local hrpMeu = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local hrpPar = par.Character:FindFirstChild("HumanoidRootPart")
+    if not hrpMeu or not hrpPar then return false end
+    return hrpMeu.CFrame.LookVector:Dot((hrpPar.Position - hrpMeu.Position).Unit) > 0.3
+end
+
+local function tocarAnimacao(alvo, ids)
     alvo = alvo or LocalPlayer
+    ids = ids or ABRACO_IDS
     local char = alvo.Character
     if not char then return end
     local humanoid = char:FindFirstChildOfClass("Humanoid")
     if not humanoid then return end
     local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
-
-    ABRACO_ATIVO = true
-
-    for _, id in ipairs(ABRACO_IDS) do
+    for _, id in ipairs(ids) do
         pcall(function()
             local anim = Instance.new("Animation")
             anim.AnimationId = id
@@ -462,83 +396,134 @@ local function tocarAnimacaoAbraco(alvo, paraDeLoopar)
             track:Play()
         end)
     end
+end
 
-    -- ⭐ Puxa o par pra perto (se estiver longe e <= 6 studs)
-    if alvo == LocalPlayer then
-        local par = encontrarPar()
-        if par and par.Character and LocalPlayer.Character then
-            local dist = distanciaEntre(LocalPlayer, par)
-            if dist > DISTANCIA_ABRACO then
-                mostrarHUD("Muito longe para abraçar! (máx " .. DISTANCIA_ABRACO .. " studs)", 2, Color3.fromRGB(255, 80, 80))
-                return
-            end
-            -- Puxa o par (teleporte suave até ficar a ~2 studs de você)
-            local hrpMeu = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-            local hrpPar = par.Character:FindFirstChild("HumanoidRootPart")
-            if hrpMeu and hrpPar then
-                local direcao = (hrpMeu.Position - hrpPar.Position)
-                if direcao.Magnitude > 2 then
-                    direcao = direcao.Unit
-                    local alvoPos = hrpMeu.Position - direcao * 2.5
-                    -- Tween suave da posição do HRP do par
-                    local tween = TweenService:Create(hrpPar, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                        CFrame = CFrame.new(alvoPos, hrpMeu.Position)
-                    })
-                    tween:Play()
-                end
+local function pararAnimacoes(alvo)
+    alvo = alvo or LocalPlayer
+    local char = alvo.Character
+    if not char then return end
+    local h = char:FindFirstChildOfClass("Humanoid")
+    if h then
+        local a = h:FindFirstChildOfClass("Animator")
+        if a then
+            for _, t in ipairs(a:GetPlayingAnimationTracks()) do
+                pcall(function() t:Stop() end)
             end
         end
     end
-
-    -- Se não for loop infinito, para depois de 4s
-    if not paraDeLoopar and not ABRACO_INFINITO then
-        task.delay(4, function()
-            if char and char.Parent then
-                local h = char:FindFirstChildOfClass("Humanoid")
-                if h then
-                    local a = h:FindFirstChildOfClass("Animator")
-                    if a then
-                        for _, t in ipairs(a:GetPlayingAnimationTracks()) do
-                            pcall(function() t:Stop() end)
-                        end
-                    end
-                end
-            end
-            ABRACO_ATIVO = false
-        end)
-    end
 end
 
--- Loop do abraço infinito
+local function iniciarAbracoNormal()
+    if ABRACO_ATIVO or ABRACO_EM_ESPERA then return end
+    ABRACO_EM_ESPERA = true
+    tocarAnimacao(LocalPlayer, {ID_ANIM_ESPERA_ABRACO})
+    mostrarHUD("Esperando o par na frente... (2s)", TEMPO_ESPERA_ABRACO, Color3.fromRGB(255, 200, 100))
+
+    task.delay(TEMPO_ESPERA_ABRACO, function()
+        ABRACO_EM_ESPERA = false
+        local par = encontrarPar()
+        local dist = distanciaEntre(LocalPlayer, par)
+        local naFrente = parEstaNaFrente()
+
+        if par and par.Character and dist <= DISTANCIA_ABRACO and naFrente then
+            ABRACO_ATIVO = true
+            tocarAnimacao(LocalPlayer, ABRACO_IDS)
+            tocarAnimacao(par, ABRACO_IDS)
+            mostrarHUD("Abraço iniciado! 💜", 2)
+
+            local hrpMeu = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local hrpPar = par.Character:FindFirstChild("HumanoidRootPart")
+            if hrpMeu and hrpPar then
+                local dir = (hrpMeu.Position - hrpPar.Position)
+                if dir.Magnitude > 2 then
+                    dir = dir.Unit
+                    local alvoPos = hrpMeu.Position - dir * 2.5
+                    pcall(function()
+                        TweenService:Create(hrpPar, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                            CFrame = CFrame.new(alvoPos, hrpMeu.Position)
+                        }):Play()
+                    end)
+                end
+            end
+
+            task.delay(TEMPO_ABRACO_DURACAO, function()
+                ABRACO_ATIVO = false
+                pararAnimacoes(LocalPlayer)
+                pararAnimacoes(par)
+                mostrarHUD("Abraço finalizado", 2)
+            end)
+        else
+            pararAnimacoes(LocalPlayer)
+            mostrarHUD("O par não estava na frente! Abraço cancelado.", 2, Color3.fromRGB(255, 80, 80))
+        end
+    end)
+end
+
 task.spawn(function()
     while true do
         task.wait(1)
-        if ABRACO_INFINITO and ABRACO_ATIVO then
+        if ABRACO_LOOP and ABRACO_ATIVO then
             local par = encontrarPar()
             if par and par.Character then
                 local dist = distanciaEntre(LocalPlayer, par)
                 if dist <= DISTANCIA_ABRACO then
-                    tocarAnimacaoAbraco(LocalPlayer, true)
-                    -- Puxa o par de novo (pra manter perto)
+                    tocarAnimacao(LocalPlayer, ABRACO_IDS)
+                    tocarAnimacao(par, ABRACO_IDS)
                     local hrpMeu = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                     local hrpPar = par.Character:FindFirstChild("HumanoidRootPart")
                     if hrpMeu and hrpPar and dist > 2 then
-                        local direcao = (hrpMeu.Position - hrpPar.Position).Unit
-                        local alvoPos = hrpMeu.Position - direcao * 2.5
+                        local dir = (hrpMeu.Position - hrpPar.Position).Unit
+                        local alvoPos = hrpMeu.Position - dir * 2.5
                         pcall(function()
-                            local tween = TweenService:Create(hrpPar, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                            TweenService:Create(hrpPar, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
                                 CFrame = CFrame.new(alvoPos, hrpMeu.Position)
-                            })
-                            tween:Play()
+                            }):Play()
                         end)
                     end
-                else
-                    mostrarHUD("Par muito longe do abraço! (" .. math.floor(dist) .. " studs)", 1, Color3.fromRGB(255, 80, 80))
                 end
             end
         end
     end
 end)
+
+-- ═══════════════════════════════════════════════════════════
+-- HEADSIT
+-- ═══════════════════════════════════════════════════════════
+local HEADSIT_ATIVO = false
+
+local function pararHeadsit()
+    HEADSIT_ATIVO = false
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if hrp then hrp.Anchored = false end
+    pararAnimacoes(LocalPlayer)
+end
+
+local function iniciarHeadsit()
+    if HEADSIT_ATIVO then return end
+    local par = encontrarPar()
+    if not par or not par.Character then return end
+    if distanciaEntre(LocalPlayer, par) > DISTANCIA_HEADSIT then
+        mostrarHUD("Muito longe do par! (máx " .. DISTANCIA_HEADSIT .. " studs)", 2, Color3.fromRGB(255, 80, 80))
+        return
+    end
+    HEADSIT_ATIVO = true
+    tocarAnimacao(LocalPlayer, {ID_ANIM_HEADSIT})
+    mostrarHUD("Headsit ativado! 👑", 2)
+    task.spawn(function()
+        while HEADSIT_ATIVO do
+            local par2 = encontrarPar()
+            if not par2 or not par2.Character then break end
+            local headPar = par2.Character:FindFirstChild("Head")
+            local hrpMeu = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if headPar and hrpMeu then
+                hrpMeu.CFrame = CFrame.new(headPar.Position + Vector3.new(0, 1.2, 0), headPar.Position)
+            end
+            task.wait(0.1)
+        end
+    end)
+end
 
 -- ═══════════════════════════════════════════════════════════
 -- CHAT PRIVADO
@@ -547,7 +532,6 @@ local CHAT_PRIVADO_GUI = nil
 
 local function garantirChatPrivado()
     if CHAT_PRIVADO_GUI and CHAT_PRIVADO_GUI.Parent then return CHAT_PRIVADO_GUI end
-
     local gui = Instance.new("ScreenGui")
     gui.Name = "CasalChatPrivado"
     gui.ResetOnSpawn = false
@@ -637,7 +621,6 @@ local function garantirChatPrivado()
         msgFrame.Size = UDim2.new(1, -8, 0, 32)
         msgFrame.BackgroundTransparency = 1
         msgFrame.Parent = scroll
-
         local lbl = Instance.new("TextLabel")
         lbl.Size = UDim2.new(1, 0, 1, 0)
         lbl.BackgroundTransparency = 1
@@ -661,7 +644,6 @@ local function garantirChatPrivado()
 
     enviar.MouseButton1Click:Connect(enviarMensagem)
     input.FocusLost:Connect(function(enter) if enter then enviarMensagem() end end)
-
     return gui
 end
 
@@ -678,12 +660,10 @@ local function adicionarMensagemRecebida(de, texto)
     if not painel then return end
     local scroll = painel:FindFirstChild("Scroll")
     if not scroll then return end
-
     local msgFrame = Instance.new("Frame")
     msgFrame.Size = UDim2.new(1, -8, 0, 32)
     msgFrame.BackgroundTransparency = 1
     msgFrame.Parent = scroll
-
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(1, 0, 1, 0)
     lbl.BackgroundTransparency = 1
@@ -705,44 +685,40 @@ local ultimoTimestampProcessado = 0
 local ultimoChatProcessado = 0
 
 -- ═══════════════════════════════════════════════════════════
--- ESP
+-- ESP APPLY/REMOVE
 -- ═══════════════════════════════════════════════════════════
 local function aplicarESPNoPar()
     local par = encontrarPar()
     if not par or not par.Character then return end
-    local texto = souEu() and TEXTO_NO_AVATAR_PAR or TEXTO_NO_MEU_AVATAR
     criarHighlight(par)
-    criarBillboard(par, texto)
-    if TRILHA_ATIVA then
-        aplicarTrilhaNoPar()
-        aplicarTrilhaEmMim()
-    end
+    criarBillboard(par, TEXTO_NO_AVATAR_PAR)
+    aplicarLotusNosDois()
 end
 
 local function removerESPDoPar()
     local par = encontrarPar()
     if not par or not par.Character then return end
-    local c = par.Character
-    local h = c:FindFirstChild("CasalHighlight")
+    local h = par.Character:FindFirstChild("CasalHighlight")
     if h then h:Destroy() end
-    local head = c:FindFirstChild("Head")
+    local head = par.Character:FindFirstChild("Head")
     if head then
         local bb = head:FindFirstChild("CasalBillboard")
         if bb then bb:Destroy() end
     end
-    removerTrilhas()
+    limparLotus(par)
+    limparLotus(LocalPlayer)
 end
 
 local function monitorarPar(par)
     if not par then return end
-    par.CharacterAdded:Connect(function(char)
+    par.CharacterAdded:Connect(function()
         task.wait(1)
         if ESP_ATIVO then aplicarESPNoPar() end
     end)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- PRESENTE VISUAL (mantido do V5.2)
+-- PRESENTE VISUAL
 -- ═══════════════════════════════════════════════════════════
 local function abrirPresente()
     if PRESENTE_ABERTO then return end
@@ -967,7 +943,6 @@ end
 -- ═══════════════════════════════════════════════════════════
 local function criarHub()
     if CoreGui:FindFirstChild("CasalHub") then CoreGui["CasalHub"]:Destroy() end
-
     local hubGui = Instance.new("ScreenGui")
     hubGui.Name = "CasalHub"
     hubGui.ResetOnSpawn = false
@@ -1031,13 +1006,11 @@ local function criarHub()
         btn.Parent = scrollMenu
         local c = Instance.new("UICorner", btn); c.CornerRadius = UDim.new(0, 8)
         btn.MouseButton1Click:Connect(function()
-            debugPrint("Botão:", texto)
             marcarAtividade()
             callback()
         end)
     end
 
-    -- ⭐ NOVO: botão de rádio (checkbox) para abraço infinito
     local function criarBotaoRadio(texto, callback)
         local btn = Instance.new("TextButton")
         btn.Size = UDim2.new(1, 0, 0, 42)
@@ -1060,46 +1033,38 @@ local function criarHub()
 
     criarBotaoMenu("💗 ESP de Coração", function()
         ESP_ATIVO = not ESP_ATIVO
-        if ESP_ATIVO then
-            aplicarESPNoPar()
-            mostrarHUD("ESP ATIVADO 💗", 2)
-            enviarComando("esp_on")
-        else
-            removerESPDoPar()
-            mostrarHUD("ESP DESATIVADO", 2)
-            enviarComando("esp_off")
-        end
-    end)
-
-    criarBotaoMenu("💕 Chuva no PAR", function()
-        chuvaNoPar()           -- local
-        enviarComando("chuva_no_par") -- pro outro
-        mostrarHUD("Chuva no par! 💕", 2)
-    end)
-
-    criarBotaoMenu("💝 Chuva em MIM", function()
-        chuvaEmMim()           -- local
-        enviarComando("chuva_em_mim")  -- pro outro
-        mostrarHUD("Chuva em mim! 💝", 2)
+        if ESP_ATIVO then aplicarESPNoPar(); mostrarHUD("ESP ATIVADO 💗", 2); enviarComando("esp_on")
+        else removerESPDoPar(); mostrarHUD("ESP DESATIVADO", 2); enviarComando("esp_off") end
     end)
 
     criarBotaoMenu("🤗 Abraço", function()
-        tocarAnimacaoAbraco(LocalPlayer)
+        iniciarAbracoNormal()
         enviarComando("abraco")
-        mostrarHUD("Abraço enviado! 🤗", 2)
     end)
 
-    -- ⭐ NOVO: botão de rádio para abraço infinito
     criarBotaoRadio("♾️ Abraço Infinito (Loop)", function(marcado)
-        ABRACO_INFINITO = marcado
+        ABRACO_LOOP = marcado
         if marcado then
-            tocarAnimacaoAbraco(LocalPlayer, true)
+            ABRACO_ATIVO = true
+            tocarAnimacao(LocalPlayer, ABRACO_IDS)
             mostrarHUD("Abraço infinito ATIVADO ♾️", 2)
             enviarComando("abraco_loop_on")
         else
             ABRACO_ATIVO = false
+            pararAnimacoes(LocalPlayer)
             mostrarHUD("Abraço infinito DESATIVADO", 2)
             enviarComando("abraco_loop_off")
+        end
+    end)
+
+    criarBotaoMenu("👑 Headsit", function()
+        if HEADSIT_ATIVO then
+            pararHeadsit()
+            enviarComando("headsit_off")
+            mostrarHUD("Headsit desativado", 2)
+        else
+            iniciarHeadsit()
+            enviarComando("headsit_on")
         end
     end)
 
@@ -1145,38 +1110,26 @@ end
 -- ═══════════════════════════════════════════════════════════
 local function processarComandoRecebido(acao)
     debugPrint("Comando recebido:", acao)
-
     if acao == "esp_on" then
         ESP_ATIVO = true; aplicarESPNoPar(); mostrarHUD("ESP ativado pelo par 💗", 2)
     elseif acao == "esp_off" then
         ESP_ATIVO = false; removerESPDoPar(); mostrarHUD("ESP desativado pelo par", 2)
-    elseif acao == "chuva_no_par" then
-        local par = encontrarPar()
-        if par and par.Character then criarChuvaNoAvatar(par, 8) end
-        mostrarHUD("Chuva no par recebida 💕", 2)
-    elseif acao == "chuva_em_mim" then
-        local par = encontrarPar()
-        if par and par.Character then criarChuvaNoAvatar(par, 8) end
-        mostrarHUD("Chuva enviada pelo par 💝", 2)
     elseif acao == "abraco" then
-        local par = encontrarPar()
-        if par and par.Character then
-            local dist = distanciaEntre(LocalPlayer, par)
-            if dist <= DISTANCIA_ABRACO then
-                tocarAnimacaoAbraco(par)
-                mostrarHUD("Abraço recebido 🤗", 2)
-            else
-                mostrarHUD("Par muito longe pro abraço! (" .. math.floor(dist) .. " studs)", 2, Color3.fromRGB(255, 80, 80))
-            end
-        end
+        iniciarAbracoNormal()
     elseif acao == "abraco_loop_on" then
-        ABRACO_INFINITO = true
-        tocarAnimacaoAbraco(LocalPlayer, true)
+        ABRACO_LOOP = true
+        ABRACO_ATIVO = true
+        tocarAnimacao(LocalPlayer, ABRACO_IDS)
         mostrarHUD("Abraço infinito do par ativado ♾️", 2)
     elseif acao == "abraco_loop_off" then
-        ABRACO_INFINITO = false
+        ABRACO_LOOP = false
         ABRACO_ATIVO = false
-        mostrarHUD("Abraço infinito desativado", 2)
+        pararAnimacoes(LocalPlayer)
+        mostrarHUD("Abraço infinito do par desativado", 2)
+    elseif acao == "headsit_on" then
+        iniciarHeadsit()
+    elseif acao == "headsit_off" then
+        pararHeadsit()
     end
 end
 
@@ -1186,27 +1139,15 @@ end
 local function iniciarPolling()
     task.spawn(function()
         task.wait(2)
-        debugPrint("Polling inteligente iniciado")
-
         while true do
-            local agora = os.time()
-            local tempoDesdeAtividade = agora - ULTIMA_ATIVIDADE
+            local tempoDesdeAtividade = os.time() - ULTIMA_ATIVIDADE
             local intervalo
-
-            if tempoDesdeAtividade < 15 then
-                intervalo = POLLING_RAPIDO
-            elseif tempoDesdeAtividade < 60 then
-                intervalo = POLLING_NORMAL
-            else
-                intervalo = POLLING_LENTO
-            end
-
-            if not encontrarPar() then
-                intervalo = 30
-            end
+            if tempoDesdeAtividade < 15 then intervalo = POLLING_RAPIDO
+            elseif tempoDesdeAtividade < 60 then intervalo = POLLING_NORMAL
+            else intervalo = POLLING_LENTO end
+            if not encontrarPar() then intervalo = 30 end
 
             task.wait(intervalo)
-
             local estado = lerEstadoRemoto()
             if estado then
                 if estado.timestamp and estado.timestamp > ultimoTimestampProcessado
@@ -1215,7 +1156,6 @@ local function iniciarPolling()
                     ultimoTimestampProcessado = estado.timestamp
                     processarComandoRecebido(estado.ultimoComando)
                 end
-
                 if estado.chat and type(estado.chat) == "table" then
                     for _, msg in ipairs(estado.chat) do
                         if msg.ts and msg.ts > ultimoChatProcessado and msg.de ~= LocalPlayer.Name then
@@ -1236,7 +1176,7 @@ end
 -- INICIALIZAÇÃO
 -- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub V5.3...")
+    debugPrint("Iniciando Hub V6.2...")
     local estadoInicial = lerEstadoRemoto()
     if estadoInicial then
         ultimoTimestampProcessado = estadoInicial.timestamp or 0
@@ -1244,28 +1184,33 @@ local function iniciarHub()
             ultimoChatProcessado = estadoInicial.chat[#estadoInicial.chat].ts or 0
         end
     end
-
     task.wait(1)
     if ESP_ATIVO then aplicarESPNoPar() end
+    aplicarLotusNosDois()
 
     local par = encontrarPar()
     if par then monitorarPar(par) end
 
     Players.PlayerAdded:Connect(function(p)
-        if p.Name == nickDoOutro() then
+        if p.Name == NICK_PAR then
             task.wait(1)
             monitorarPar(p)
             if ESP_ATIVO then aplicarESPNoPar() end
+            aplicarLotusNosDois()
             mostrarHUD("Seu par entrou no servidor 💜", 3)
         end
     end)
 
     Players.PlayerRemoving:Connect(function(p)
-        if p.Name == nickDoOutro() then mostrarHUD("Seu par saiu do servidor 😢", 3) end
+        if p.Name == NICK_PAR then mostrarHUD("Seu par saiu do servidor 😢", 3) end
+    end)
+
+    LocalPlayer.CharacterAdded:Connect(function()
+        task.wait(1)
+        aplicarLotusEmMim()
     end)
 
     iniciarPolling()
-    debugPrint("Hub V5.3 pronto!")
 end
 
 if souDoCasal() then
