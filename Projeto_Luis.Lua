@@ -376,7 +376,6 @@ local function criarChuvaNoAvatar(alvo, duracao)
 
     task.spawn(function()
         while os.time() < tempoFim do
-            -- Re-checa personagem toda iteração (se respawnar, continua)
             local char = alvo.Character
             local r = char and char:FindFirstChild("HumanoidRootPart")
             if r then
@@ -430,8 +429,8 @@ local ABRACO_IDS = {
     "rbxassetid://225975820",
 }
 
-local ABRACO_INFINITO = false -- controlado pelo rádio
-local ABRACO_ATIVO = false    -- se está abraçando agora
+local ABRACO_INFINITO = false
+local ABRACO_ATIVO = false
 
 local function distanciaEntre(alvo1, alvo2)
     if not alvo1 or not alvo2 then return math.huge end
@@ -463,7 +462,6 @@ local function tocarAnimacaoAbraco(alvo, paraDeLoopar)
         end)
     end
 
-    -- ⭐ Puxa o par pra perto (se estiver longe e <= 6 studs)
     if alvo == LocalPlayer then
         local par = encontrarPar()
         if par and par.Character and LocalPlayer.Character then
@@ -472,7 +470,6 @@ local function tocarAnimacaoAbraco(alvo, paraDeLoopar)
                 mostrarHUD("Muito longe para abraçar! (máx " .. DISTANCIA_ABRACO .. " studs)", 2, Color3.fromRGB(255, 80, 80))
                 return
             end
-            -- Puxa o par (teleporte suave até ficar a ~2 studs de você)
             local hrpMeu = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
             local hrpPar = par.Character:FindFirstChild("HumanoidRootPart")
             if hrpMeu and hrpPar then
@@ -480,7 +477,6 @@ local function tocarAnimacaoAbraco(alvo, paraDeLoopar)
                 if direcao.Magnitude > 2 then
                     direcao = direcao.Unit
                     local alvoPos = hrpMeu.Position - direcao * 2.5
-                    -- Tween suave da posição do HRP do par
                     local tween = TweenService:Create(hrpPar, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
                         CFrame = CFrame.new(alvoPos, hrpMeu.Position)
                     })
@@ -490,7 +486,6 @@ local function tocarAnimacaoAbraco(alvo, paraDeLoopar)
         end
     end
 
-    -- Se não for loop infinito, para depois de 4s
     if not paraDeLoopar and not ABRACO_INFINITO then
         task.delay(4, function()
             if char and char.Parent then
@@ -509,7 +504,6 @@ local function tocarAnimacaoAbraco(alvo, paraDeLoopar)
     end
 end
 
--- Loop do abraço infinito
 task.spawn(function()
     while true do
         task.wait(1)
@@ -519,7 +513,6 @@ task.spawn(function()
                 local dist = distanciaEntre(LocalPlayer, par)
                 if dist <= DISTANCIA_ABRACO then
                     tocarAnimacaoAbraco(LocalPlayer, true)
-                    -- Puxa o par de novo (pra manter perto)
                     local hrpMeu = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                     local hrpPar = par.Character:FindFirstChild("HumanoidRootPart")
                     if hrpMeu and hrpPar and dist > 2 then
