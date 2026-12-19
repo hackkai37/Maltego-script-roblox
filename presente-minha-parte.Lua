@@ -1,12 +1,10 @@
 --[[
     ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - V7.1 (TOOLS DE FLORES + FLORES CAINDO) 💜
+    💜 HUB DE CASAL - V7.2 (FLORES COM EMOJI + POSE DE ESPERA) 💜
     ═══════════════════════════════════════════════════════════
-    - Tools Sakura (🌸) e Tulipa (🌷) no backpack (hotbar normal)
-    - Equipar → flores caem em volta dos dois (sincronizado)
-    - Desequipar → para de cair
-    - Ficam no chão até > 40 studs
-    - Recria as Tools ao respawnar
+    - Flores 3D caem com EMOJI (🌸/🌷) via SurfaceGui (funciona 100%)
+    - Pose de espera do abraço (95329785491301) com fallback
+    - Tools no backpack normal (hotbar com nome, sem foto)
     ═══════════════════════════════════════════════════════════
 ]]
 
@@ -22,7 +20,6 @@ local ID_IMAGEM_FUNDO = "rbxassetid://139790807158370"
 local USUARIOS = {
     galeraejr2 = { parceiro = "Luis_Alb22", titulo = "Ultron ❤",        apelido = "Ultron" },
     Luis_Alb22 = { parceiro = "galeraejr2", titulo = "Par de Teste 💜", apelido = "Luis"   },
-    -- NICK_KYRA = { parceiro = "galeraejr2", titulo = "My Man ❤", apelido = "Kyra" },
 }
 
 local DISTANCIA_ABRACO = 6
@@ -33,13 +30,15 @@ local TEMPO_ABRACO_DURACAO = 5
 -- ⭐ IDs de animação
 local ID_ANIM_HEADSIT = "rbxassetid://123524329968844"
 local ID_ANIM_ESPERA_ABRACO = "rbxassetid://95329785491301"
+local ID_ANIM_ESPERA_FALLBACK = "rbxassetid://507770239" -- wave (confiável, se 953... falhar)
 local ABRACO_IDS = {
     "rbxassetid://283545583",
     "rbxassetid://225975820",
 }
 
--- 🌸 Textura das flores
-local TEXTURA_FLOR = "rbxassetid://14715974265"
+-- 🌸 Cores das flores
+local COR_SAKURA = Color3.fromRGB(255, 180, 210)
+local COR_TULIPA = Color3.fromRGB(255, 140, 80)
 
 -- 🌸 Configurações das flores caindo
 local RAIO_MIN_FLOR = 5
@@ -258,32 +257,45 @@ local function criarBillboard(alvo, texto)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- 🌸 FLORES CAINDO
+-- 🌸 FLORES CAINDO (agora com EMOJI via SurfaceGui)
 -- ═══════════════════════════════════════════════════════════
 local FLOR_EQUIPADA = nil
 local FLOR_LOOP_ATIVO = false
 local FLORES_NO_CHAO = {}
 
-local COR_SAKURA = Color3.fromRGB(255, 180, 210)
-local COR_TULIPA = Color3.fromRGB(255, 140, 80)
+local EMOJI_FLOR = {
+    sakura = "🌸",
+    tulipa = "🌷",
+}
 
 local function criarFlorPart(tipo, posicao, alturaQueda)
-    local cor = (tipo == "sakura") and COR_SAKURA or COR_TULIPA
     local parte = Instance.new("Part")
     parte.Name = "CasalFlor_" .. tipo
     parte.Size = Vector3.new(TAMANHO_FLOR, TAMANHO_FLOR, TAMANHO_FLOR)
     parte.Anchored = true
     parte.CanCollide = false
-    parte.Material = Enum.Material.Neon
-    parte.Color = cor
-    parte.Transparency = 0
+    parte.Material = Enum.Material.SmoothPlastic
+    parte.Color = Color3.fromRGB(255, 200, 220)
+    parte.Transparency = 1 -- a Part é invisível, o emoji aparece via SurfaceGui
     parte.CFrame = CFrame.new(posicao + Vector3.new(0, alturaQueda or 30, 0))
     parte.Parent = Workspace
 
-    local decal = Instance.new("Decal")
-    decal.Texture = TEXTURA_FLOR
-    decal.Face = Enum.NormalId.Top
-    decal.Parent = parte
+    -- SurfaceGui com emoji (funciona 100% garantido)
+    local sg = Instance.new("SurfaceGui")
+    sg.Face = Enum.NormalId.Top
+    sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+    sg.PixelsPerStud = 100
+    sg.Parent = parte
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = EMOJI_FLOR[tipo] or "🌸"
+    lbl.TextColor3 = (tipo == "sakura") and COR_SAKURA or COR_TULIPA
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 40
+    lbl.TextScaled = true
+    lbl.Parent = sg
 
     local alvoPos = posicao + Vector3.new(0, TAMANHO_FLOR/2, 0)
     local tweenInfo = TweenInfo.new(TEMPO_QUEDA_FLOR, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -375,7 +387,7 @@ task.spawn(function()
 end)
 
 -- ═══════════════════════════════════════════════════════════
--- 🌸 TOOLS NO BACKPACK (hotbar normal)
+-- 🌸 TOOLS NO BACKPACK (hotbar normal, sem ícone)
 -- ═══════════════════════════════════════════════════════════
 local function criarToolFlor(tipo, nome)
     local backpack = LocalPlayer:FindFirstChild("Backpack")
@@ -395,7 +407,6 @@ local function criarToolFlor(tipo, nome)
     tool.RequiresHandle = true
     tool.CanBeDropped = false
     tool.ToolTip = "Equipar " .. nome
-    tool.TextureId = TEXTURA_FLOR
 
     local handle = Instance.new("Part")
     handle.Name = "Handle"
@@ -432,7 +443,7 @@ local function criarTodasAsTools()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ABRAÇO (mesma lógica da V6.5)
+-- ABRAÇO (com pose de espera)
 -- ═══════════════════════════════════════════════════════════
 local ABRACO_LOOP = false
 local ABRACO_EM_ESPERA = false
@@ -554,11 +565,36 @@ local function iniciarFaseAbraco(par, duracao)
     end
 end
 
+-- ⭐ Toca a pose de espera com fallback
+local function tocarPoseEspera()
+    tocarAnimacao(LocalPlayer, {ID_ANIM_ESPERA_ABRACO})
+    -- Verifica depois de 0.5s se tocou; se não, usa fallback
+    task.delay(0.5, function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        local h = char:FindFirstChildOfClass("Humanoid")
+        if not h then return end
+        local a = h:FindFirstChildOfClass("Animator")
+        if not a then return end
+        local temAnim = false
+        for _, t in ipairs(a:GetPlayingAnimationTracks()) do
+            if t.Animation and t.Animation.AnimationId:find("95329785491301") then
+                temAnim = true
+                break
+            end
+        end
+        if not temAnim then
+            debugPrint("Pose 953... falhou, usando fallback")
+            tocarAnimacao(LocalPlayer, {ID_ANIM_ESPERA_FALLBACK})
+        end
+    end)
+end
+
 local function iniciarAbracoNormal()
     if ABRACO_ATIVO or ABRACO_EM_ESPERA then return end
     ABRACO_EM_ESPERA = true
     LOCKED_TARGET = encontrarPar()
-    tocarAnimacao(LocalPlayer, {ID_ANIM_ESPERA_ABRACO})
+    tocarPoseEspera()
     mostrarHUD("Braços abertos! Esperando o par... (2s)", TEMPO_ESPERA_ABRACO, Color3.fromRGB(255, 200, 100))
 
     local tempoInicio = os.clock()
@@ -587,7 +623,7 @@ end
 local function iniciarEsperaAbracoInfinito()
     ABRACO_EM_ESPERA = true
     LOCKED_TARGET = encontrarPar()
-    tocarAnimacao(LocalPlayer, {ID_ANIM_ESPERA_ABRACO})
+    tocarPoseEspera()
     mostrarHUD("Braços abertos! Esperando o par... (ilimitado)", 3, Color3.fromRGB(255, 200, 100))
 
     task.spawn(function()
@@ -1351,7 +1387,7 @@ end
 -- INICIALIZAÇÃO
 -- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub V7.1...")
+    debugPrint("Iniciando Hub V7.2...")
     local estadoInicial = lerEstadoRemoto()
     if estadoInicial then
         ultimoTimestampProcessado = estadoInicial.timestamp or 0
@@ -1362,11 +1398,11 @@ local function iniciarHub()
     task.wait(1)
     if ESP_ATIVO then aplicarESPNoPar() end
 
-    -- Cria as Tools de flor no backpack
+    -- Cria as Tools no backpack
     criarTodasAsTools()
 
-    -- Recria as Tools ao respawnar
-    LocalPlayer.CharacterAdded:Connect(function(char)
+    -- Recria ao respawnar
+    LocalPlayer.CharacterAdded:Connect(function()
         task.wait(1.5)
         criarTodasAsTools()
     end)
