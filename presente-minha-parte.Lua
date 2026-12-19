@@ -1,10 +1,11 @@
 --[[
     ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - V7.2 (FLORES COM EMOJI + POSE DE ESPERA) 💜
+    💜 HUB DE CASAL - V7.3 (HEADSIT INSTANTÂNEO + GRAVIDADE 0) 💜
     ═══════════════════════════════════════════════════════════
-    - Flores 3D caem com EMOJI (🌸/🌷) via SurfaceGui (funciona 100%)
-    - Pose de espera do abraço (95329785491301) com fallback
-    - Tools no backpack normal (hotbar com nome, sem foto)
+    - Headsit colando instantaneamente na cabeça (RenderStepped)
+    - Gravidade 0 enquanto sentado, reseta ao pular
+    - Flores caindo com EMOJI (SurfaceGui) + Tools no backpack
+    - Abraço com puxão estilo FE R6 Hug (Heartbeat)
     ═══════════════════════════════════════════════════════════
 ]]
 
@@ -30,7 +31,7 @@ local TEMPO_ABRACO_DURACAO = 5
 -- ⭐ IDs de animação
 local ID_ANIM_HEADSIT = "rbxassetid://123524329968844"
 local ID_ANIM_ESPERA_ABRACO = "rbxassetid://95329785491301"
-local ID_ANIM_ESPERA_FALLBACK = "rbxassetid://507770239" -- wave (confiável, se 953... falhar)
+local ID_ANIM_ESPERA_FALLBACK = "rbxassetid://507770239"
 local ABRACO_IDS = {
     "rbxassetid://283545583",
     "rbxassetid://225975820",
@@ -257,7 +258,7 @@ local function criarBillboard(alvo, texto)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- 🌸 FLORES CAINDO (agora com EMOJI via SurfaceGui)
+-- 🌸 FLORES CAINDO (EMOJI via SurfaceGui)
 -- ═══════════════════════════════════════════════════════════
 local FLOR_EQUIPADA = nil
 local FLOR_LOOP_ATIVO = false
@@ -276,11 +277,10 @@ local function criarFlorPart(tipo, posicao, alturaQueda)
     parte.CanCollide = false
     parte.Material = Enum.Material.SmoothPlastic
     parte.Color = Color3.fromRGB(255, 200, 220)
-    parte.Transparency = 1 -- a Part é invisível, o emoji aparece via SurfaceGui
+    parte.Transparency = 1
     parte.CFrame = CFrame.new(posicao + Vector3.new(0, alturaQueda or 30, 0))
     parte.Parent = Workspace
 
-    -- SurfaceGui com emoji (funciona 100% garantido)
     local sg = Instance.new("SurfaceGui")
     sg.Face = Enum.NormalId.Top
     sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -357,7 +357,6 @@ local function pararSpawnFlores()
     FLOR_EQUIPADA = nil
 end
 
--- Limpa flores > 40 studs
 task.spawn(function()
     while true do
         task.wait(2)
@@ -387,7 +386,7 @@ task.spawn(function()
 end)
 
 -- ═══════════════════════════════════════════════════════════
--- 🌸 TOOLS NO BACKPACK (hotbar normal, sem ícone)
+-- 🌸 TOOLS NO BACKPACK
 -- ═══════════════════════════════════════════════════════════
 local function criarToolFlor(tipo, nome)
     local backpack = LocalPlayer:FindFirstChild("Backpack")
@@ -443,7 +442,7 @@ local function criarTodasAsTools()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ABRAÇO (com pose de espera)
+-- ABRAÇO
 -- ═══════════════════════════════════════════════════════════
 local ABRACO_LOOP = false
 local ABRACO_EM_ESPERA = false
@@ -565,10 +564,8 @@ local function iniciarFaseAbraco(par, duracao)
     end
 end
 
--- ⭐ Toca a pose de espera com fallback
 local function tocarPoseEspera()
     tocarAnimacao(LocalPlayer, {ID_ANIM_ESPERA_ABRACO})
-    -- Verifica depois de 0.5s se tocou; se não, usa fallback
     task.delay(0.5, function()
         local char = LocalPlayer.Character
         if not char then return end
@@ -665,16 +662,29 @@ task.spawn(function()
 end)
 
 -- ═══════════════════════════════════════════════════════════
--- HEADSIT
+-- 👑 HEADSIT INSTANTÂNEO + GRAVIDADE 0
 -- ═══════════════════════════════════════════════════════════
 local HEADSIT_ATIVO = false
+local GRAVIDADE_ORIGINAL = nil
+local CONEXAO_HEADSIT = nil
 
 local function pararHeadsit()
     HEADSIT_ATIVO = false
+    if CONEXAO_HEADSIT then
+        CONEXAO_HEADSIT:Disconnect()
+        CONEXAO_HEADSIT = nil
+    end
     local char = LocalPlayer.Character
     if not char then return end
     local hrp = char:FindFirstChild("HumanoidRootPart")
     if hrp then hrp.Anchored = false end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if humanoid and GRAVIDADE_ORIGINAL then
+        pcall(function()
+            Workspace.Gravity = GRAVIDADE_ORIGINAL
+        end)
+        GRAVIDADE_ORIGINAL = nil
+    end
     pararAnimacoes(LocalPlayer)
 end
 
@@ -686,19 +696,41 @@ local function iniciarHeadsit()
         mostrarHUD("Muito longe do par! (máx " .. DISTANCIA_HEADSIT .. " studs)", 2, Color3.fromRGB(255, 80, 80))
         return
     end
+
     HEADSIT_ATIVO = true
     tocarAnimacao(LocalPlayer, {ID_ANIM_HEADSIT})
-    mostrarHUD("Headsit ativado! 👑", 2)
-    task.spawn(function()
-        while HEADSIT_ATIVO do
-            local par2 = encontrarPar()
-            if not par2 or not par2.Character then break end
-            local headPar = par2.Character:FindFirstChild("Head")
-            local hrpMeu = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-            if headPar and hrpMeu then
-                hrpMeu.CFrame = CFrame.new(headPar.Position + Vector3.new(0, 1.2, 0), headPar.Position)
-            end
-            task.wait(0.1)
+
+    -- Salva a gravidade original e zera
+    GRAVIDADE_ORIGINAL = Workspace.Gravity
+    pcall(function() Workspace.Gravity = 0 end)
+
+    -- Detecta pulo pra voltar a gravidade
+    local char = LocalPlayer.Character
+    if char then
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            humanoid.Jumping:Connect(function()
+                if HEADSIT_ATIVO then
+                    debugPrint("Pulou! Resetando gravidade...")
+                    pararHeadsit()
+                end
+            end)
+        end
+    end
+
+    -- Loop a cada 0.01s (mais rápido que RenderStepped, cola instantâneo)
+    if CONEXAO_HEADSIT then CONEXAO_HEADSIT:Disconnect() end
+    CONEXAO_HEADSIT = RunService.RenderStepped:Connect(function()
+        if not HEADSIT_ATIVO then return end
+        local par2 = encontrarPar()
+        if not par2 or not par2.Character then
+            pararHeadsit()
+            return
+        end
+        local headPar = par2.Character:FindFirstChild("Head")
+        local hrpMeu = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if headPar and hrpMeu then
+            hrpMeu.CFrame = CFrame.new(headPar.Position + Vector3.new(0, 1.2, 0), headPar.Position)
         end
     end)
 end
@@ -893,7 +925,7 @@ local function monitorarPar(par)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- PRESENTE VISUAL (com fundo da Kyra)
+-- PRESENTE VISUAL
 -- ═══════════════════════════════════════════════════════════
 local function abrirPresente()
     if PRESENTE_ABERTO then return end
@@ -1387,7 +1419,7 @@ end
 -- INICIALIZAÇÃO
 -- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub V7.2...")
+    debugPrint("Iniciando Hub V7.3...")
     local estadoInicial = lerEstadoRemoto()
     if estadoInicial then
         ultimoTimestampProcessado = estadoInicial.timestamp or 0
@@ -1398,10 +1430,8 @@ local function iniciarHub()
     task.wait(1)
     if ESP_ATIVO then aplicarESPNoPar() end
 
-    -- Cria as Tools no backpack
     criarTodasAsTools()
 
-    -- Recria ao respawnar
     LocalPlayer.CharacterAdded:Connect(function()
         task.wait(1.5)
         criarTodasAsTools()
