@@ -1,21 +1,6 @@
---[[
-    ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - V7.11 (FLORES VISÍVEIS + HEADSIT FIX) 💜
-    ═══════════════════════════════════════════════════════════
-    - Flores visíveis pros dois clientes (JSONBin sincroniza)
-    - Headsit: HRP anchored, posição certa (em cima da cabeça)
-    - Headsit: sem teleporte (Heartbeat + Anchored)
-    - Abraço infinito: para animação dos dois ao desativar
-    ═══════════════════════════════════════════════════════════
-]]
-
--- ═══════════════════════════════════════════════════════════
--- ⚙️ CONFIGURAÇÕES FIXAS
--- ═══════════════════════════════════════════════════════════
 local MODO_DEBUG = true
 local BIN_ID = "6b25e03026847e55ce63adf4"
 local API_KEY = "$2a$10$bq9SGXhVn3K/Ca8oarJXLups4zRcPNmVSH2cvIuUxfpZEVWhYPAj2"
-
 local ID_IMAGEM_FUNDO = "rbxassetid://139790807158370"
 
 local USUARIOS = {
@@ -24,35 +9,24 @@ local USUARIOS = {
 }
 
 local DISTANCIA_ABRACO = 6
-local DISTANCIA_HEADSIT = 6
+local DISTANCIA_HEADSIT = 8
 local TEMPO_ESPERA_ABRACO = 2
 local TEMPO_ABRACO_DURACAO = 5
 
--- ⭐ IDs de animação
-local ID_ANIM_HEADSIT = "rbxassetid://178130996"
 local ID_ANIM_ESPERA_ABRACO = "rbxassetid://95329785491301"
 local ID_ANIM_ESPERA_FALLBACK = "rbxassetid://507770239"
-local ABRACO_IDS = {
-    "rbxassetid://283545583",
-    "rbxassetid://225975820",
-}
+local ABRACO_IDS = { "rbxassetid://283545583", "rbxassetid://225975820" }
 
--- 🌸 IDs 3D das flores
 local MESH_ROSA = "rbxassetid://17640172681"
 local TEXTURE_ROSA = "rbxassetid://17640172677"
-
 local MESH_TULIPA = "rbxassetid://17640172661"
 local TEXTURE_TULIPA = "rbxassetid://17640172677"
-
--- 🎈 Balão
 local MESH_BALAO = "rbxassetid://146063878"
 local TEXTURE_BALAO = "rbxassetid://146063910"
 
--- ⭐ GRIP (só posição)
 local GRIP_FLOR = Vector3.new(0, -1, 0)
 local GRIP_BALAO = Vector3.new(0, -2, 0)
 
--- 🌸 Flores caindo
 local MIN_FLORES_SAKURA = 10
 local MAX_FLORES_SAKURA = 10
 local MIN_FLORES_TULIPA = 2
@@ -64,13 +38,13 @@ local TAMANHO_FLOR = 0.6
 local DISTANCIA_SUMIR_FLOR = 40
 local INTERVALO_SPAWN_FLOR = 1.5
 
+local HEADSIT_VERTICAL_OFFSET = 2.35
+local HEADSIT_BASE_PREDICTION = 0.1
+
 local POLLING_LENTO = 15
 local POLLING_NORMAL = 3
 local POLLING_RAPIDO = 1
 
--- ═══════════════════════════════════════════════════════════
--- SERVIÇOS
--- ═══════════════════════════════════════════════════════════
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local CoreGui = game:GetService("CoreGui")
@@ -89,9 +63,6 @@ local function agoraMs()
     return os.time() * 1000 + math.floor((os.clock() % 1) * 1000)
 end
 
--- ═══════════════════════════════════════════════════════════
--- AUTO-DETECÇÃO
--- ═══════════════════════════════════════════════════════════
 local MEU_PERFIL = USUARIOS[LocalPlayer.Name]
 local NICK_PAR = MEU_PERFIL and MEU_PERFIL.parceiro or nil
 local TEXTO_NO_MEU_AVATAR = MEU_PERFIL and MEU_PERFIL.titulo or "Parceiro ❤"
@@ -104,9 +75,6 @@ local function encontrarPar()
     return Players:FindFirstChild(NICK_PAR)
 end
 
--- ═══════════════════════════════════════════════════════════
--- HTTP + JSONBIN
--- ═══════════════════════════════════════════════════════════
 local function httpGet(url, headers)
     local ok, res = pcall(function()
         return request({ Url = url, Method = "GET", Headers = headers or {} })
@@ -171,9 +139,6 @@ local function enviarMensagemPrivada(texto)
     escreverEstadoRemoto(estado)
 end
 
--- ═══════════════════════════════════════════════════════════
--- HUD
--- ═══════════════════════════════════════════════════════════
 local HUD_GUI = nil
 local function garantirHUD()
     if HUD_GUI and HUD_GUI.Parent then return HUD_GUI end
@@ -226,9 +191,6 @@ local function mostrarHUD(texto, duracao, cor)
     end)
 end
 
--- ═══════════════════════════════════════════════════════════
--- ESP
--- ═══════════════════════════════════════════════════════════
 local function criarHighlight(alvo)
     if not alvo or not alvo.Character then return end
     local antigo = alvo.Character:FindFirstChild("CasalHighlight")
@@ -270,12 +232,10 @@ local function criarBillboard(alvo, texto)
     label.Parent = bb
 end
 
--- ═══════════════════════════════════════════════════════════
--- 🌸 FLORES CAINDO (agora com sync pros 2 clientes)
--- ═══════════════════════════════════════════════════════════
 local FLOR_LOOP_ATIVO = false
 local FLORES_NO_CHAO = {}
-local FLOR_ATUAL_REMOTA = nil -- qual flor o OUTRO player tá equipada (sync via JSONBin)
+local FLOR_ATUAL_REMOTA = nil
+local TOOL_VISUAL_PAR = nil
 
 local function criarFlorSakura(posicao, alturaQueda)
     local parte = Instance.new("Part")
@@ -288,13 +248,11 @@ local function criarFlorSakura(posicao, alturaQueda)
     parte.Transparency = 1
     parte.CFrame = CFrame.new(posicao + Vector3.new(0, alturaQueda or 30, 0))
     parte.Parent = Workspace
-
     local sg = Instance.new("SurfaceGui")
     sg.Face = Enum.NormalId.Top
     sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
     sg.PixelsPerStud = 100
     sg.Parent = parte
-
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(1, 0, 1, 0)
     lbl.BackgroundTransparency = 1
@@ -304,12 +262,9 @@ local function criarFlorSakura(posicao, alturaQueda)
     lbl.TextSize = 40
     lbl.TextScaled = true
     lbl.Parent = sg
-
     local alvoPos = posicao + Vector3.new(0, TAMANHO_FLOR/2, 0)
-    local tweenInfo = TweenInfo.new(TEMPO_QUEDA_FLOR, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-    local tween = TweenService:Create(parte, tweenInfo, { CFrame = CFrame.new(alvoPos) })
+    local tween = TweenService:Create(parte, TweenInfo.new(TEMPO_QUEDA_FLOR, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(alvoPos) })
     tween:Play()
-
     table.insert(FLORES_NO_CHAO, parte)
     return parte
 end
@@ -325,12 +280,9 @@ local function criarFlorTulipa3D(posicao, alturaQueda)
     parte.Material = Enum.Material.SmoothPlastic
     parte.CFrame = CFrame.new(posicao + Vector3.new(0, alturaQueda or 30, 0))
     parte.Parent = Workspace
-
     local alvoPos = posicao + Vector3.new(0, TAMANHO_FLOR/2, 0)
-    local tweenInfo = TweenInfo.new(TEMPO_QUEDA_FLOR, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-    local tween = TweenService:Create(parte, tweenInfo, { CFrame = CFrame.new(alvoPos) })
+    local tween = TweenService:Create(parte, TweenInfo.new(TEMPO_QUEDA_FLOR, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(alvoPos) })
     tween:Play()
-
     table.insert(FLORES_NO_CHAO, parte)
     return parte
 end
@@ -339,20 +291,12 @@ local function spawnarFloresEmVolta(alvo, tipo)
     if not alvo or not alvo.Character then return end
     local hrp = alvo.Character:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
-
-    local qtd
-    if tipo == "sakura" then
-        qtd = math.random(MIN_FLORES_SAKURA, MAX_FLORES_SAKURA)
-    else
-        qtd = math.random(MIN_FLORES_TULIPA, MAX_FLORES_TULIPA)
-    end
-
+    local qtd = tipo == "sakura" and math.random(MIN_FLORES_SAKURA, MAX_FLORES_SAKURA) or math.random(MIN_FLORES_TULIPA, MAX_FLORES_TULIPA)
     for i = 1, qtd do
         local angulo = math.random() * math.pi * 2
         local raio = math.random(RAIO_MIN_FLOR * 10, RAIO_MAX_FLOR * 10) / 10
         local offset = Vector3.new(math.cos(angulo) * raio, 0, math.sin(angulo) * raio)
         local posicao = hrp.Position + offset
-
         local rayOrigin = posicao + Vector3.new(0, 10, 0)
         local rayDir = Vector3.new(0, -50, 0)
         local rayParams = RaycastParams.new()
@@ -360,15 +304,9 @@ local function spawnarFloresEmVolta(alvo, tipo)
         rayParams.FilterDescendantsInstances = { alvo.Character }
         local result = Workspace:Raycast(rayOrigin, rayDir, rayParams)
         if result then posicao = result.Position end
-
         task.spawn(function()
-            if tipo == "sakura" then
-                criarFlorSakura(posicao, 30 + math.random(0, 10))
-            else
-                criarFlorTulipa3D(posicao, 30 + math.random(0, 10))
-            end
+            if tipo == "sakura" then criarFlorSakura(posicao, 30 + math.random(0, 10)) else criarFlorTulipa3D(posicao, 30 + math.random(0, 10)) end
         end)
-
         task.wait(0.2)
     end
 end
@@ -381,26 +319,66 @@ local function toolEquipadaNoCharacter()
     return nil
 end
 
--- ⭐ Loop de spawn: spawna flores pra MIM e pro PAR (cada um na sua tela)
+local function criarToolVisualNoPar(tipo)
+    local par = encontrarPar()
+    if not par or not par.Character then return end
+    if TOOL_VISUAL_PAR and TOOL_VISUAL_PAR.Parent then TOOL_VISUAL_PAR:Destroy() end
+
+    local charPar = par.Character
+    local hand = charPar:FindFirstChild("RightHand") or charPar:FindFirstChild("Right Arm") or charPar:FindFirstChild("Head")
+    if not hand then return end
+
+    local parte = Instance.new("Part")
+    parte.Name = "CasalToolVisual"
+    parte.Size = Vector3.new(1, 1, 1)
+    parte.Anchored = false
+    parte.CanCollide = false
+    parte.Massless = true
+    parte.Transparency = 1
+    parte.Material = Enum.Material.SmoothPlastic
+    parte.Parent = charPar
+
+    local mesh = Instance.new("SpecialMesh")
+    if tipo == "sakura" then
+        mesh.MeshId = MESH_ROSA
+        mesh.TextureId = TEXTURE_ROSA
+    else
+        mesh.MeshId = MESH_TULIPA
+        mesh.TextureId = TEXTURE_TULIPA
+    end
+    mesh.Scale = Vector3.new(1, 1, 1)
+    mesh.Parent = parte
+
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0 = parte
+    weld.Part1 = hand
+    weld.Parent = parte
+    parte.CFrame = hand.CFrame * CFrame.new(0, -0.5, -1.5)
+
+    TOOL_VISUAL_PAR = parte
+end
+
+local function removerToolVisualPar()
+    if TOOL_VISUAL_PAR and TOOL_VISUAL_PAR.Parent then
+        TOOL_VISUAL_PAR:Destroy()
+        TOOL_VISUAL_PAR = nil
+    end
+end
+
 local function iniciarSpawnFlores()
     if FLOR_LOOP_ATIVO then return end
     FLOR_LOOP_ATIVO = true
-
     task.spawn(function()
         while FLOR_LOOP_ATIVO do
             local tipoMeu = toolEquipadaNoCharacter()
             local par = encontrarPar()
-
             if tipoMeu then
                 spawnarFloresEmVolta(LocalPlayer, tipoMeu)
                 if par then spawnarFloresEmVolta(par, tipoMeu) end
             end
-
-            -- ⭐ Se o par tem flor equipada (sincronizado via JSONBin), spawna na minha tela também
             if FLOR_ATUAL_REMOTA and par then
                 spawnarFloresEmVolta(par, FLOR_ATUAL_REMOTA)
             end
-
             if not tipoMeu and not FLOR_ATUAL_REMOTA then
                 FLOR_LOOP_ATIVO = false
                 break
@@ -413,6 +391,7 @@ end
 local function pararSpawnFlores()
     FLOR_LOOP_ATIVO = false
     FLOR_ATUAL_REMOTA = nil
+    removerToolVisualPar()
 end
 
 task.spawn(function()
@@ -421,7 +400,6 @@ task.spawn(function()
         local jogadores = { LocalPlayer }
         local par = encontrarPar()
         if par then table.insert(jogadores, par) end
-
         for i = #FLORES_NO_CHAO, 1, -1 do
             local flor = FLORES_NO_CHAO[i]
             if not flor or not flor.Parent then
@@ -443,9 +421,6 @@ task.spawn(function()
     end
 end)
 
--- ═══════════════════════════════════════════════════════════
--- 🌸 TOOLS
--- ═══════════════════════════════════════════════════════════
 local function criarHandleComMesh(tool, meshId, textureId, escala, size)
     local handle = Instance.new("Part")
     handle.Name = "Handle"
@@ -456,13 +431,11 @@ local function criarHandleComMesh(tool, meshId, textureId, escala, size)
     handle.Massless = true
     handle.Material = Enum.Material.SmoothPlastic
     handle.Parent = tool
-
     local mesh = Instance.new("SpecialMesh")
     mesh.MeshId = meshId
     mesh.TextureId = textureId or ""
     mesh.Scale = escala or Vector3.new(1, 1, 1)
     mesh.Parent = handle
-
     return handle
 end
 
@@ -486,29 +459,23 @@ local function criarToolFlor(tipo, nome)
     tool.RequiresHandle = true
     tool.CanBeDropped = false
     tool.ToolTip = "Equipar " .. nome
-
     tool.GripPos = GRIP_FLOR
-
     if tipo == "sakura" then
         criarHandleComMesh(tool, MESH_ROSA, TEXTURE_ROSA, Vector3.new(1, 1, 1), Vector3.new(1, 1, 1))
     else
         criarHandleComMesh(tool, MESH_TULIPA, TEXTURE_TULIPA, Vector3.new(1, 1, 1), Vector3.new(1, 1, 1))
     end
-
     tool.Equipped:Connect(function()
         iniciarSpawnFlores()
         mostrarHUD("🌸 Flores de " .. nome .. " ativadas!", 2)
         enviarComando("flor_on_" .. tipo)
     end)
-
     tool.Unequipped:Connect(function()
         mostrarHUD("Flor desequipada", 2)
         enviarComando("flor_off")
     end)
-
     local backpack = LocalPlayer:FindFirstChild("Backpack")
-    if backpack then tool.Parent = backpack
-    else
+    if backpack then tool.Parent = backpack else
         local char = LocalPlayer.Character
         if char then tool.Parent = char end
     end
@@ -521,14 +488,10 @@ local function criarToolBalao()
     tool.RequiresHandle = true
     tool.CanBeDropped = false
     tool.ToolTip = "Equipar Balao de Coração"
-
     tool.GripPos = GRIP_BALAO
-
     criarHandleComMesh(tool, MESH_BALAO, TEXTURE_BALAO, Vector3.new(2, 2, 2), Vector3.new(1, 1, 1))
-
     local backpack = LocalPlayer:FindFirstChild("Backpack")
-    if backpack then tool.Parent = backpack
-    else
+    if backpack then tool.Parent = backpack else
         local char = LocalPlayer.Character
         if char then tool.Parent = char end
     end
@@ -544,9 +507,6 @@ local function criarTodasAsTools()
     debugPrint("Tools criadas")
 end
 
--- ═══════════════════════════════════════════════════════════
--- ABRAÇO (corrigido - para animação dos dois ao desativar)
--- ═══════════════════════════════════════════════════════════
 local ABRACO_LOOP = false
 local ABRACO_EM_ESPERA = false
 local ABRACO_ATIVO = false
@@ -612,12 +572,8 @@ local function puxarParaFrenteDoPar()
     local targetRoot = targetPlayer.Character:FindFirstChild("HumanoidRootPart")
     local meuRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     if not targetRoot or not meuRoot then return end
-    local hugDistance = 1
     local targetCFrame = targetRoot.CFrame
-    meuRoot.CFrame = CFrame.new(
-        targetCFrame.Position + targetCFrame.LookVector * hugDistance,
-        targetCFrame.Position
-    )
+    meuRoot.CFrame = CFrame.new(targetCFrame.Position + targetCFrame.LookVector * 1, targetCFrame.Position)
 end
 
 local function iniciarHugLoop()
@@ -625,9 +581,7 @@ local function iniciarHugLoop()
     HUG_LOOP_ATIVO = true
     task.spawn(function()
         while HUG_LOOP_ATIVO do
-            if ABRACO_ATIVO or ABRACO_LOOP then
-                puxarParaFrenteDoPar()
-            end
+            if ABRACO_ATIVO or ABRACO_LOOP then puxarParaFrenteDoPar() end
             RunService.Heartbeat:Wait()
         end
     end)
@@ -654,7 +608,6 @@ local function iniciarFaseAbraco(par, duracao)
     tocarAnimacao(par, ABRACO_IDS)
     iniciarHugLoop()
     mostrarHUD("Abraço iniciado! 💜", 2)
-
     if duracao then
         task.delay(duracao, function()
             ABRACO_ATIVO = false
@@ -678,15 +631,9 @@ local function tocarPoseEspera()
         if not a then return end
         local temAnim = false
         for _, t in ipairs(a:GetPlayingAnimationTracks()) do
-            if t.Animation and t.Animation.AnimationId:find("95329785491301") then
-                temAnim = true
-                break
-            end
+            if t.Animation and t.Animation.AnimationId:find("95329785491301") then temAnim = true; break end
         end
-        if not temAnim then
-            debugPrint("Pose 953... falhou, usando fallback")
-            tocarAnimacao(LocalPlayer, {ID_ANIM_ESPERA_FALLBACK})
-        end
+        if not temAnim then tocarAnimacao(LocalPlayer, {ID_ANIM_ESPERA_FALLBACK}) end
     end)
 end
 
@@ -696,15 +643,11 @@ local function iniciarAbracoNormal()
     LOCKED_TARGET = encontrarPar()
     tocarPoseEspera()
     mostrarHUD("Braços abertos! Esperando o par... (2s)", TEMPO_ESPERA_ABRACO, Color3.fromRGB(255, 200, 100))
-
     local tempoInicio = os.clock()
     task.spawn(function()
         local chegou = false
         while ABRACO_EM_ESPERA and (os.clock() - tempoInicio) < TEMPO_ESPERA_ABRACO do
-            if parChegouPerto() then
-                chegou = true
-                break
-            end
+            if parChegouPerto() then chegou = true; break end
             task.wait(0.1)
         end
         if not ABRACO_EM_ESPERA then return end
@@ -725,14 +668,11 @@ local function iniciarEsperaAbracoInfinito()
     LOCKED_TARGET = encontrarPar()
     tocarPoseEspera()
     mostrarHUD("Braços abertos! Esperando o par... (ilimitado)", 3, Color3.fromRGB(255, 200, 100))
-
     task.spawn(function()
         while ABRACO_EM_ESPERA and ABRACO_LOOP do
             if parChegouPerto() then
                 local par = LOCKED_TARGET or encontrarPar()
-                if par then
-                    iniciarFaseAbraco(par, nil)
-                end
+                if par then iniciarFaseAbraco(par, nil) end
                 break
             end
             task.wait(0.1)
@@ -740,7 +680,6 @@ local function iniciarEsperaAbracoInfinito()
     end)
 end
 
--- ⭐ CORRIGIDO: para animação dos DOIS ao desativar abraço infinito
 local function pararAbracoInfinito()
     ABRACO_LOOP = false
     ABRACO_EM_ESPERA = false
@@ -765,7 +704,6 @@ task.spawn(function()
                     tocarAnimacao(par, ABRACO_IDS)
                     iniciarHugLoop()
                 else
-                    debugPrint("Par se afastou do abraço infinito, parando")
                     ABRACO_ATIVO = false
                     pararHugLoop()
                     pararAnimacoes(LocalPlayer)
@@ -781,28 +719,19 @@ task.spawn(function()
     end
 end)
 
--- ═══════════════════════════════════════════════════════════
--- 👑 HEADSIT (CORRIGIDO: HRP anchored + posição certa + sem teleporte)
--- ═══════════════════════════════════════════════════════════
 local HEADSIT_ATIVO = false
 local GRAVIDADE_ORIGINAL = nil
-local CONEXAO_HEADSIT = nil
-local CONEXAO_HEADSIT_DIST = nil
+local HEADSIT_CONEXAO = nil
+local HEADSIT_DIST_CONEXAO = nil
 
 local function pararHeadsit()
     HEADSIT_ATIVO = false
-    if CONEXAO_HEADSIT then
-        CONEXAO_HEADSIT:Disconnect()
-        CONEXAO_HEADSIT = nil
-    end
-    if CONEXAO_HEADSIT_DIST then
-        CONEXAO_HEADSIT_DIST:Disconnect()
-        CONEXAO_HEADSIT_DIST = nil
-    end
+    if HEADSIT_CONEXAO then HEADSIT_CONEXAO:Disconnect(); HEADSIT_CONEXAO = nil end
+    if HEADSIT_DIST_CONEXAO then HEADSIT_DIST_CONEXAO:Disconnect(); HEADSIT_DIST_CONEXAO = nil end
     local char = LocalPlayer.Character
     if not char then return end
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if hrp then hrp.Anchored = false end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.Sit = false end
     if GRAVIDADE_ORIGINAL then
         pcall(function() Workspace.Gravity = GRAVIDADE_ORIGINAL end)
         GRAVIDADE_ORIGINAL = nil
@@ -820,77 +749,59 @@ local function iniciarHeadsit()
     end
 
     HEADSIT_ATIVO = true
-    tocarAnimacao(LocalPlayer, {ID_ANIM_HEADSIT})
-
     GRAVIDADE_ORIGINAL = Workspace.Gravity
     pcall(function() Workspace.Gravity = 0 end)
 
-    -- ⭐ Ancorar o HRP pra não cair/bugar
     local char = LocalPlayer.Character
-    local hrpMeu = char and char:FindFirstChild("HumanoidRootPart")
-    if hrpMeu then
-        hrpMeu.Anchored = true
-    end
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.Sit = true end
 
-    -- Detecta pulo pra cancelar
     if char then
-        local humanoid = char:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            humanoid.Jumping:Connect(function()
-                if HEADSIT_ATIVO then
-                    debugPrint("Pulou! Resetando gravidade e parando headsit...")
-                    pararHeadsit()
-                end
-            end)
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then part.CanCollide = false end
         end
     end
 
-    -- ⭐ Loop de teleporte (Heartbeat, 30x/s) - sem teleporte
-    if CONEXAO_HEADSIT then CONEXAO_HEADSIT:Disconnect() end
-    CONEXAO_HEADSIT = RunService.Heartbeat:Connect(function()
+    if hum then
+        hum.Jumping:Connect(function()
+            if HEADSIT_ATIVO then pararHeadsit() end
+        end)
+    end
+
+    if HEADSIT_CONEXAO then HEADSIT_CONEXAO:Disconnect() end
+    HEADSIT_CONEXAO = RunService.Heartbeat:Connect(function()
         if not HEADSIT_ATIVO then return end
         local par2 = encontrarPar()
-        if not par2 or not par2.Character then
-            pararHeadsit()
-            return
-        end
-        local headPar = par2.Character:FindFirstChild("Head")
-        local hrpMeu2 = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        if headPar and hrpMeu2 then
-            -- ⭐ Posição certa: HRP fica 1.6 studs acima da cabeça do par
-            -- (o HRP do R6 é ~3 studs de altura, então 1.6 studs de offset fica em cima da cabeça)
-            local alvo = CFrame.new(headPar.Position + Vector3.new(0, 1.6, 0), headPar.Position)
-            -- Só atualiza se a distância for grande (evita teleporte)
-            if (hrpMeu2.Position - alvo.Position).Magnitude > 0.5 then
-                hrpMeu2.CFrame = alvo
-            end
+        if not par2 or not par2.Character then pararHeadsit(); return end
+
+        local tHRP = par2.Character:FindFirstChild("HumanoidRootPart")
+        local lChar = LocalPlayer.Character
+        local myHRP = lChar and lChar:FindFirstChild("HumanoidRootPart")
+        local myHum = lChar and lChar:FindFirstChildOfClass("Humanoid")
+
+        if tHRP and myHRP then
+            if myHum and not myHum.Sit then myHum.Sit = true end
+
+            local verticalOffset = CFrame.new(0, HEADSIT_VERTICAL_OFFSET, 0)
+            local predictedVelocityOffset = (tHRP.AssemblyLinearVelocity * HEADSIT_BASE_PREDICTION)
+            myHRP.CFrame = (tHRP.CFrame + predictedVelocityOffset) * verticalOffset
+
+            myHRP.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+            myHRP.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
         end
     end)
 
-    -- ⭐ Checagem de distância (a cada 0.5s)
-    if CONEXAO_HEADSIT_DIST then CONEXAO_HEADSIT_DIST:Disconnect() end
     task.spawn(function()
         while HEADSIT_ATIVO do
             task.wait(0.5)
             if not HEADSIT_ATIVO then break end
             local par2 = encontrarPar()
-            if not par2 or not par2.Character then
-                pararHeadsit()
-                break
-            end
-            local d = distanciaEntre(LocalPlayer, par2)
-            if d > DISTANCIA_HEADSIT + 2 then
-                debugPrint("Par se afastou do headsit, parando")
-                pararHeadsit()
-                break
-            end
+            if not par2 or not par2.Character then pararHeadsit(); break end
+            if distanciaEntre(LocalPlayer, par2) > DISTANCIA_HEADSIT + 2 then pararHeadsit(); break end
         end
     end)
 end
 
--- ═══════════════════════════════════════════════════════════
--- CHAT PRIVADO
--- ═══════════════════════════════════════════════════════════
 local CHAT_PRIVADO_GUI = nil
 
 local function garantirChatPrivado()
@@ -902,7 +813,6 @@ local function garantirChatPrivado()
     gui.DisplayOrder = 998
     gui.Parent = CoreGui
     CHAT_PRIVADO_GUI = gui
-
     local painel = Instance.new("Frame")
     painel.Name = "Painel"
     painel.Size = UDim2.new(0, 320, 0, 380)
@@ -912,10 +822,8 @@ local function garantirChatPrivado()
     painel.BorderSizePixel = 0
     painel.Visible = false
     painel.Parent = gui
-
     local cantoP = Instance.new("UICorner", painel); cantoP.CornerRadius = UDim.new(0, 14)
     local strokeP = Instance.new("UIStroke", painel); strokeP.Color = Color3.fromRGB(255, 100, 200); strokeP.Thickness = 2
-
     local tituloP = Instance.new("TextLabel")
     tituloP.Size = UDim2.new(1, 0, 0, 40)
     tituloP.BackgroundTransparency = 1
@@ -924,7 +832,6 @@ local function garantirChatPrivado()
     tituloP.Font = Enum.Font.GothamBold
     tituloP.TextSize = 18
     tituloP.Parent = painel
-
     local fecharP = Instance.new("TextButton")
     fecharP.Size = UDim2.new(0, 28, 0, 28)
     fecharP.Position = UDim2.new(1, -32, 0, 6)
@@ -937,7 +844,6 @@ local function garantirChatPrivado()
     fecharP.Parent = painel
     local cantoX = Instance.new("UICorner", fecharP); cantoX.CornerRadius = UDim.new(1, 0)
     fecharP.MouseButton1Click:Connect(function() painel.Visible = false end)
-
     local scroll = Instance.new("ScrollingFrame")
     scroll.Name = "Scroll"
     scroll.Size = UDim2.new(0.95, 0, 0, 260)
@@ -949,10 +855,8 @@ local function garantirChatPrivado()
     scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
     scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     scroll.Parent = painel
-
     local cantoScroll = Instance.new("UICorner", scroll); cantoScroll.CornerRadius = UDim.new(0, 8)
     local layout = Instance.new("UIListLayout", scroll); layout.Padding = UDim.new(0, 4)
-
     local input = Instance.new("TextBox")
     input.Size = UDim2.new(0.72, 0, 0, 36)
     input.Position = UDim2.new(0.025, 0, 1, -42)
@@ -966,7 +870,6 @@ local function garantirChatPrivado()
     input.TextSize = 14
     input.Parent = painel
     local cantoI = Instance.new("UICorner", input); cantoI.CornerRadius = UDim.new(0, 8)
-
     local enviar = Instance.new("TextButton")
     enviar.Size = UDim2.new(0.22, 0, 0, 36)
     enviar.Position = UDim2.new(0.755, 0, 1, -42)
@@ -978,7 +881,6 @@ local function garantirChatPrivado()
     enviar.TextSize = 14
     enviar.Parent = painel
     local cantoE = Instance.new("UICorner", enviar); cantoE.CornerRadius = UDim.new(0, 8)
-
     local function adicionarMensagem(autor, texto)
         local msgFrame = Instance.new("Frame")
         msgFrame.Size = UDim2.new(1, -8, 0, 32)
@@ -995,7 +897,6 @@ local function garantirChatPrivado()
         lbl.TextWrapped = true
         lbl.Parent = msgFrame
     end
-
     local function enviarMensagem()
         local texto = input.Text
         if texto and texto ~= "" then
@@ -1004,7 +905,6 @@ local function garantirChatPrivado()
             input.Text = ""
         end
     end
-
     enviar.MouseButton1Click:Connect(enviarMensagem)
     input.FocusLost:Connect(function(enter) if enter then enviarMensagem() end end)
     return gui
@@ -1039,17 +939,11 @@ local function adicionarMensagemRecebida(de, texto)
     lbl.Parent = msgFrame
 end
 
--- ═══════════════════════════════════════════════════════════
--- ESTADO
--- ═══════════════════════════════════════════════════════════
 local ESP_ATIVO = true
 local PRESENTE_ABERTO = false
 local ultimoTimestampProcessado = 0
 local ultimoChatProcessado = 0
 
--- ═══════════════════════════════════════════════════════════
--- ESP APPLY/REMOVE
--- ═══════════════════════════════════════════════════════════
 local function aplicarESPNoPar()
     local par = encontrarPar()
     if not par or not par.Character then return end
@@ -1077,29 +971,23 @@ local function monitorarPar(par)
     end)
 end
 
--- ═══════════════════════════════════════════════════════════
--- PRESENTE VISUAL
--- ═══════════════════════════════════════════════════════════
 local function abrirPresente()
     if PRESENTE_ABERTO then return end
     PRESENTE_ABERTO = true
     marcarAtividade()
     if CoreGui:FindFirstChild("KyraPresente") then CoreGui["KyraPresente"]:Destroy() end
-
     local som = Instance.new("Sound")
     som.SoundId = "rbxassetid://1837879082"
     som.Volume = 0.3
     som.Looped = true
     som.Parent = SoundService
     pcall(function() som:Play() end)
-
     local ScreenGui = Instance.new("ScreenGui")
     ScreenGui.Name = "KyraPresente"
     ScreenGui.ResetOnSpawn = false
     ScreenGui.IgnoreGuiInset = true
     ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     ScreenGui.Parent = CoreGui
-
     local fundoImg = Instance.new("ImageLabel")
     fundoImg.Name = "FundoImagem"
     fundoImg.Size = UDim2.new(1, 0, 1, 0)
@@ -1111,7 +999,6 @@ local function abrirPresente()
     fundoImg.ImageTransparency = 0.05
     fundoImg.ZIndex = 1
     fundoImg.Parent = ScreenGui
-
     local overlay = Instance.new("Frame")
     overlay.Name = "Overlay"
     overlay.Size = UDim2.new(1, 0, 1, 0)
@@ -1120,7 +1007,6 @@ local function abrirPresente()
     overlay.BorderSizePixel = 0
     overlay.ZIndex = 2
     overlay.Parent = ScreenGui
-
     local titulo = Instance.new("TextLabel")
     titulo.Size = UDim2.new(1, 0, 0, 70)
     titulo.Position = UDim2.new(0, 0, 0.08, 0)
@@ -1133,7 +1019,6 @@ local function abrirPresente()
     titulo.TextSize = 30
     titulo.ZIndex = 5
     titulo.Parent = ScreenGui
-
     local subtitulo = Instance.new("TextLabel")
     subtitulo.Size = UDim2.new(1, 0, 0, 40)
     subtitulo.Position = UDim2.new(0, 0, 0.16, 0)
@@ -1146,7 +1031,6 @@ local function abrirPresente()
     subtitulo.TextSize = 20
     subtitulo.ZIndex = 5
     subtitulo.Parent = ScreenGui
-
     local coracao = Instance.new("TextLabel")
     coracao.Size = UDim2.new(0, 200, 0, 200)
     coracao.Position = UDim2.new(0.5, -100, 0.30, -100)
@@ -1157,7 +1041,6 @@ local function abrirPresente()
     coracao.TextSize = 140
     coracao.ZIndex = 5
     coracao.Parent = ScreenGui
-
     local mensagens = {
         "Meu dia só começa quando você aparece 💜",
         "A primeira coisa que faço ao entrar em qualquer mapa é ver se você tá online 💖",
@@ -1166,7 +1049,6 @@ local function abrirPresente()
     }
     local indiceAtual = 1
     local finalizado = false
-
     local msgContainer = Instance.new("Frame")
     msgContainer.Size = UDim2.new(0.85, 0, 0, 120)
     msgContainer.Position = UDim2.new(0.075, 0, 0.62, 0)
@@ -1176,7 +1058,6 @@ local function abrirPresente()
     msgContainer.Parent = ScreenGui
     local cantoMsg = Instance.new("UICorner", msgContainer); cantoMsg.CornerRadius = UDim.new(0, 14)
     local strokeMsg = Instance.new("UIStroke", msgContainer); strokeMsg.Color = Color3.fromRGB(255, 100, 200); strokeMsg.Thickness = 1.5; strokeMsg.Transparency = 0.3
-
     local mensagem = Instance.new("TextLabel")
     mensagem.Size = UDim2.new(0.85, 0, 1, 0)
     mensagem.Position = UDim2.new(0.075, 0, 0, 0)
@@ -1190,14 +1071,12 @@ local function abrirPresente()
     mensagem.TextWrapped = true
     mensagem.ZIndex = 6
     mensagem.Parent = msgContainer
-
     local indicador = Instance.new("Frame")
     indicador.Size = UDim2.new(0, 120, 0, 20)
     indicador.Position = UDim2.new(0.5, -60, 1, 6)
     indicador.BackgroundTransparency = 1
     indicador.ZIndex = 6
     indicador.Parent = msgContainer
-
     local bolinhas = {}
     for i = 1, #mensagens do
         local bolinha = Instance.new("Frame")
@@ -1210,18 +1089,14 @@ local function abrirPresente()
         local cb = Instance.new("UICorner", bolinha); cb.CornerRadius = UDim.new(1, 0)
         bolinhas[i] = bolinha
     end
-
     local function trocarMensagem(novoIndice)
         TweenService:Create(mensagem, TweenInfo.new(0.25), {TextTransparency = 1}):Play()
         task.wait(0.25)
         mensagem.Text = mensagens[novoIndice]
         indiceAtual = novoIndice
-        for i, b in ipairs(bolinhas) do
-            b.BackgroundColor3 = (i == indiceAtual) and Color3.fromRGB(255, 100, 200) or Color3.fromRGB(100, 50, 90)
-        end
+        for i, b in ipairs(bolinhas) do b.BackgroundColor3 = (i == indiceAtual) and Color3.fromRGB(255, 100, 200) or Color3.fromRGB(100, 50, 90) end
         TweenService:Create(mensagem, TweenInfo.new(0.25), {TextTransparency = 0}):Play()
     end
-
     local setaEsq = Instance.new("TextButton")
     setaEsq.Size = UDim2.new(0, 45, 0, 45)
     setaEsq.Position = UDim2.new(0, 5, 0.5, -22)
@@ -1234,7 +1109,6 @@ local function abrirPresente()
     setaEsq.ZIndex = 6
     setaEsq.Parent = msgContainer
     local cantoSetaE = Instance.new("UICorner", setaEsq); cantoSetaE.CornerRadius = UDim.new(1, 0)
-
     local setaDir = Instance.new("TextButton")
     setaDir.Size = UDim2.new(0, 45, 0, 45)
     setaDir.Position = UDim2.new(1, -50, 0.5, -22)
@@ -1247,7 +1121,6 @@ local function abrirPresente()
     setaDir.ZIndex = 6
     setaDir.Parent = msgContainer
     local cantoSetaD = Instance.new("UICorner", setaDir); cantoSetaD.CornerRadius = UDim.new(1, 0)
-
     local function finalizar()
         if finalizado then return end
         finalizado = true
@@ -1276,7 +1149,6 @@ local function abrirPresente()
         ScreenGui:Destroy()
         PRESENTE_ABERTO = false
     end
-
     setaDir.MouseButton1Click:Connect(function()
         if finalizado then return end
         if indiceAtual < #mensagens then trocarMensagem(indiceAtual + 1) else finalizar() end
@@ -1285,7 +1157,6 @@ local function abrirPresente()
         if finalizado then return end
         if indiceAtual > 1 then trocarMensagem(indiceAtual - 1) end
     end)
-
     task.spawn(function()
         while ScreenGui.Parent do
             local c = Instance.new("TextLabel")
@@ -1309,7 +1180,6 @@ local function abrirPresente()
             task.wait(0.35)
         end
     end)
-
     local botaoSair = Instance.new("TextButton")
     botaoSair.Size = UDim2.new(0, 130, 0, 45)
     botaoSair.Position = UDim2.new(1, -150, 1, -70)
@@ -1328,9 +1198,6 @@ local function abrirPresente()
     end)
 end
 
--- ═══════════════════════════════════════════════════════════
--- MENU DO HUB
--- ═══════════════════════════════════════════════════════════
 local function criarHub()
     if CoreGui:FindFirstChild("CasalHub") then CoreGui["CasalHub"]:Destroy() end
     local hubGui = Instance.new("ScreenGui")
@@ -1339,7 +1206,6 @@ local function criarHub()
     hubGui.IgnoreGuiInset = true
     hubGui.DisplayOrder = 999
     hubGui.Parent = CoreGui
-
     local bolinha = Instance.new("TextButton")
     bolinha.Size = UDim2.new(0, 55, 0, 55)
     bolinha.Position = UDim2.new(0, 15, 0.5, -27)
@@ -1352,7 +1218,6 @@ local function criarHub()
     bolinha.Parent = hubGui
     local cantoBol = Instance.new("UICorner", bolinha); cantoBol.CornerRadius = UDim.new(1, 0)
     local strokeBol = Instance.new("UIStroke", bolinha); strokeBol.Color = Color3.fromRGB(255, 100, 200); strokeBol.Thickness = 2
-
     local menu = Instance.new("Frame")
     menu.Size = UDim2.new(0, 260, 0, 520)
     menu.Position = UDim2.new(0, 80, 0.5, -260)
@@ -1362,7 +1227,6 @@ local function criarHub()
     menu.Parent = hubGui
     local cantoMenu = Instance.new("UICorner", menu); cantoMenu.CornerRadius = UDim.new(0, 14)
     local strokeMenu = Instance.new("UIStroke", menu); strokeMenu.Color = Color3.fromRGB(255, 100, 200); strokeMenu.Thickness = 2
-
     local tituloMenu = Instance.new("TextLabel")
     tituloMenu.Size = UDim2.new(1, 0, 0, 40)
     tituloMenu.BackgroundTransparency = 1
@@ -1371,7 +1235,6 @@ local function criarHub()
     tituloMenu.Font = Enum.Font.GothamBold
     tituloMenu.TextSize = 18
     tituloMenu.Parent = menu
-
     local scrollMenu = Instance.new("ScrollingFrame")
     scrollMenu.Size = UDim2.new(0.95, 0, 0, 460)
     scrollMenu.Position = UDim2.new(0.025, 0, 0, 45)
@@ -1380,11 +1243,9 @@ local function criarHub()
     scrollMenu.ScrollBarThickness = 3
     scrollMenu.AutomaticCanvasSize = Enum.AutomaticSize.Y
     scrollMenu.Parent = menu
-
     local layoutMenu = Instance.new("UIListLayout")
     layoutMenu.Padding = UDim.new(0, 6)
     layoutMenu.Parent = scrollMenu
-
     local function criarBotaoMenu(texto, callback)
         local btn = Instance.new("TextButton")
         btn.Size = UDim2.new(1, 0, 0, 42)
@@ -1395,12 +1256,8 @@ local function criarHub()
         btn.TextSize = 14
         btn.Parent = scrollMenu
         local c = Instance.new("UICorner", btn); c.CornerRadius = UDim.new(0, 8)
-        btn.MouseButton1Click:Connect(function()
-            marcarAtividade()
-            callback()
-        end)
+        btn.MouseButton1Click:Connect(function() marcarAtividade(); callback() end)
     end
-
     local function criarBotaoRadio(texto, callback)
         local btn = Instance.new("TextButton")
         btn.Size = UDim2.new(1, 0, 0, 42)
@@ -1420,18 +1277,15 @@ local function criarHub()
             callback(marcado)
         end)
     end
-
     criarBotaoMenu("💗 ESP de Coração", function()
         ESP_ATIVO = not ESP_ATIVO
         if ESP_ATIVO then aplicarESPNoPar(); mostrarHUD("ESP ATIVADO 💗", 2); enviarComando("esp_on")
         else removerESPDoPar(); mostrarHUD("ESP DESATIVADO", 2); enviarComando("esp_off") end
     end)
-
     criarBotaoMenu("🤗 Abraço (2s de espera)", function()
         iniciarAbracoNormal()
         enviarComando("abraco")
     end)
-
     criarBotaoRadio("♾️ Abraço Infinito (Loop)", function(marcado)
         ABRACO_LOOP = marcado
         if marcado then
@@ -1443,7 +1297,6 @@ local function criarHub()
             enviarComando("abraco_loop_off")
         end
     end)
-
     criarBotaoMenu("👑 Headsit", function()
         if HEADSIT_ATIVO then
             pararHeadsit()
@@ -1454,15 +1307,8 @@ local function criarHub()
             enviarComando("headsit_on")
         end
     end)
-
-    criarBotaoMenu("💬 Chat Privado", function()
-        abrirChatPrivado()
-    end)
-
-    criarBotaoMenu("🎁 Abrir Presente", function()
-        abrirPresente()
-    end)
-
+    criarBotaoMenu("💬 Chat Privado", function() abrirChatPrivado() end)
+    criarBotaoMenu("🎁 Abrir Presente", function() abrirPresente() end)
     criarBotaoMenu("🚪 Fechar / Desativar", function()
         ESP_ATIVO = false
         removerESPDoPar()
@@ -1474,7 +1320,6 @@ local function criarHub()
         PRESENTE_ABERTO = false
         hubGui:Destroy()
     end)
-
     local fecharMenu = Instance.new("TextButton")
     fecharMenu.Size = UDim2.new(0, 30, 0, 30)
     fecharMenu.Position = UDim2.new(1, -35, 0, 5)
@@ -1486,7 +1331,6 @@ local function criarHub()
     fecharMenu.Parent = menu
     local cantoX = Instance.new("UICorner", fecharMenu); cantoX.CornerRadius = UDim.new(1, 0)
     fecharMenu.MouseButton1Click:Connect(function() menu.Visible = false end)
-
     local menuAberto = false
     bolinha.MouseButton1Click:Connect(function()
         menuAberto = not menuAberto
@@ -1495,44 +1339,38 @@ local function criarHub()
     end)
 end
 
--- ═══════════════════════════════════════════════════════════
--- PROCESSAR COMANDO RECEBIDO
--- ═══════════════════════════════════════════════════════════
 local function processarComandoRecebido(acao)
     debugPrint("Comando recebido:", acao)
     if acao == "esp_on" then
         ESP_ATIVO = true; aplicarESPNoPar(); mostrarHUD("ESP ativado pelo par 💗", 2)
     elseif acao == "esp_off" then
         ESP_ATIVO = false; removerESPDoPar(); mostrarHUD("ESP desativado pelo par", 2)
-    elseif acao == "abraco" then
-        iniciarAbracoNormal()
+    elseif acao == "abraco" then iniciarAbracoNormal()
     elseif acao == "abraco_loop_on" then
         ABRACO_LOOP = true
         iniciarEsperaAbracoInfinito()
     elseif acao == "abraco_loop_off" then
         pararAbracoInfinito()
         mostrarHUD("Abraço infinito do par desativado", 2)
-    elseif acao == "headsit_on" then
-        iniciarHeadsit()
-    elseif acao == "headsit_off" then
-        pararHeadsit()
+    elseif acao == "headsit_on" then iniciarHeadsit()
+    elseif acao == "headsit_off" then pararHeadsit()
     elseif acao == "flor_on_sakura" then
         FLOR_ATUAL_REMOTA = "sakura"
+        criarToolVisualNoPar("sakura")
         iniciarSpawnFlores()
         mostrarHUD("Par equipou Rosa 🌸", 2)
     elseif acao == "flor_on_tulipa" then
         FLOR_ATUAL_REMOTA = "tulipa"
+        criarToolVisualNoPar("tulipa")
         iniciarSpawnFlores()
         mostrarHUD("Par equipou Tulipa 🌷", 2)
     elseif acao == "flor_off" then
         FLOR_ATUAL_REMOTA = nil
+        removerToolVisualPar()
         mostrarHUD("Par desequipou a flor", 2)
     end
 end
 
--- ═══════════════════════════════════════════════════════════
--- POLLING INTELIGENTE
--- ═══════════════════════════════════════════════════════════
 local function iniciarPolling()
     task.spawn(function()
         task.wait(2)
@@ -1543,7 +1381,6 @@ local function iniciarPolling()
             elseif tempoDesdeAtividade < 60 then intervalo = POLLING_NORMAL
             else intervalo = POLLING_LENTO end
             if not encontrarPar() then intervalo = 30 end
-
             task.wait(intervalo)
             local estado = lerEstadoRemoto()
             if estado then
@@ -1569,11 +1406,8 @@ local function iniciarPolling()
     end)
 end
 
--- ═══════════════════════════════════════════════════════════
--- INICIALIZAÇÃO
--- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub V7.11...")
+    debugPrint("Iniciando Hub V7.13...")
     local estadoInicial = lerEstadoRemoto()
     if estadoInicial then
         ultimoTimestampProcessado = estadoInicial.timestamp or 0
@@ -1583,24 +1417,14 @@ local function iniciarHub()
     end
     task.wait(1)
     if ESP_ATIVO then aplicarESPNoPar() end
-
-    task.spawn(function()
-        task.wait(1)
-        criarTodasAsTools()
-    end)
-
+    task.spawn(function() task.wait(1); criarTodasAsTools() end)
     LocalPlayer.CharacterAdded:Connect(function()
         task.wait(2)
         criarTodasAsTools()
-        if HEADSIT_ATIVO then
-            task.wait(1)
-            iniciarHeadsit()
-        end
+        if HEADSIT_ATIVO then task.wait(1); iniciarHeadsit() end
     end)
-
     local par = encontrarPar()
     if par then monitorarPar(par) end
-
     Players.PlayerAdded:Connect(function(p)
         if p.Name == NICK_PAR then
             task.wait(1)
@@ -1609,11 +1433,9 @@ local function iniciarHub()
             mostrarHUD("Seu par entrou no servidor 💜", 3)
         end
     end)
-
     Players.PlayerRemoving:Connect(function(p)
         if p.Name == NICK_PAR then mostrarHUD("Seu par saiu do servidor 😢", 3) end
     end)
-
     iniciarPolling()
 end
 
