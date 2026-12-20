@@ -1,12 +1,11 @@
 --[[
     ═══════════════════════════════════════════════════════════
-    💜 HUB DE CASAL - V7.10 (SAKURA 10x + TULIPA 5x) 💜
+    💜 HUB DE CASAL - V7.11 (FLORES VISÍVEIS + HEADSIT FIX) 💜
     ═══════════════════════════════════════════════════════════
-    - Sakura: 10 flores por onda
-    - Tulipa: 2-5 flores por onda
-    - Grip das flores: (0, -1, 0) — rotação padrão
-    - Grip do balão: (0, -2, 0) — rotação padrão
-    - Loop de spawn verifica QUAL Tool está equipada
+    - Flores visíveis pros dois clientes (JSONBin sincroniza)
+    - Headsit: HRP anchored, posição certa (em cima da cabeça)
+    - Headsit: sem teleporte (Heartbeat + Anchored)
+    - Abraço infinito: para animação dos dois ao desativar
     ═══════════════════════════════════════════════════════════
 ]]
 
@@ -49,17 +48,15 @@ local TEXTURE_TULIPA = "rbxassetid://17640172677"
 local MESH_BALAO = "rbxassetid://146063878"
 local TEXTURE_BALAO = "rbxassetid://146063910"
 
--- ⭐ GRIP (só posição, rotação padrão)
+-- ⭐ GRIP (só posição)
 local GRIP_FLOR = Vector3.new(0, -1, 0)
 local GRIP_BALAO = Vector3.new(0, -2, 0)
 
--- 🌸 Flores caindo (quantidades separadas)
+-- 🌸 Flores caindo
 local MIN_FLORES_SAKURA = 10
 local MAX_FLORES_SAKURA = 10
-
 local MIN_FLORES_TULIPA = 2
 local MAX_FLORES_TULIPA = 5
-
 local RAIO_MIN_FLOR = 5
 local RAIO_MAX_FLOR = 8
 local TEMPO_QUEDA_FLOR = 4
@@ -274,10 +271,11 @@ local function criarBillboard(alvo, texto)
 end
 
 -- ═══════════════════════════════════════════════════════════
--- 🌸 FLORES CAINDO
+-- 🌸 FLORES CAINDO (agora com sync pros 2 clientes)
 -- ═══════════════════════════════════════════════════════════
 local FLOR_LOOP_ATIVO = false
 local FLORES_NO_CHAO = {}
+local FLOR_ATUAL_REMOTA = nil -- qual flor o OUTRO player tá equipada (sync via JSONBin)
 
 local function criarFlorSakura(posicao, alturaQueda)
     local parte = Instance.new("Part")
@@ -342,7 +340,6 @@ local function spawnarFloresEmVolta(alvo, tipo)
     local hrp = alvo.Character:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
 
-    -- ⭐ Quantidade separada: sakura 10, tulipa 2-5
     local qtd
     if tipo == "sakura" then
         qtd = math.random(MIN_FLORES_SAKURA, MAX_FLORES_SAKURA)
@@ -384,18 +381,27 @@ local function toolEquipadaNoCharacter()
     return nil
 end
 
+-- ⭐ Loop de spawn: spawna flores pra MIM e pro PAR (cada um na sua tela)
 local function iniciarSpawnFlores()
     if FLOR_LOOP_ATIVO then return end
     FLOR_LOOP_ATIVO = true
 
     task.spawn(function()
         while FLOR_LOOP_ATIVO do
-            local tipoAtual = toolEquipadaNoCharacter()
-            if tipoAtual then
-                local par = encontrarPar()
-                spawnarFloresEmVolta(LocalPlayer, tipoAtual)
-                if par then spawnarFloresEmVolta(par, tipoAtual) end
-            else
+            local tipoMeu = toolEquipadaNoCharacter()
+            local par = encontrarPar()
+
+            if tipoMeu then
+                spawnarFloresEmVolta(LocalPlayer, tipoMeu)
+                if par then spawnarFloresEmVolta(par, tipoMeu) end
+            end
+
+            -- ⭐ Se o par tem flor equipada (sincronizado via JSONBin), spawna na minha tela também
+            if FLOR_ATUAL_REMOTA and par then
+                spawnarFloresEmVolta(par, FLOR_ATUAL_REMOTA)
+            end
+
+            if not tipoMeu and not FLOR_ATUAL_REMOTA then
                 FLOR_LOOP_ATIVO = false
                 break
             end
@@ -406,6 +412,7 @@ end
 
 local function pararSpawnFlores()
     FLOR_LOOP_ATIVO = false
+    FLOR_ATUAL_REMOTA = nil
 end
 
 task.spawn(function()
@@ -538,7 +545,7 @@ local function criarTodasAsTools()
 end
 
 -- ═══════════════════════════════════════════════════════════
--- ABRAÇO
+-- ABRAÇO (corrigido - para animação dos dois ao desativar)
 -- ═══════════════════════════════════════════════════════════
 local ABRACO_LOOP = false
 local ABRACO_EM_ESPERA = false
@@ -733,12 +740,15 @@ local function iniciarEsperaAbracoInfinito()
     end)
 end
 
+-- ⭐ CORRIGIDO: para animação dos DOIS ao desativar abraço infinito
 local function pararAbracoInfinito()
     ABRACO_LOOP = false
     ABRACO_EM_ESPERA = false
     ABRACO_ATIVO = false
     pararHugLoop()
     pararAnimacoes(LocalPlayer)
+    local par = LOCKED_TARGET or encontrarPar()
+    if par then pararAnimacoes(par) end
     LOCKED_TARGET = nil
 end
 
@@ -772,17 +782,22 @@ task.spawn(function()
 end)
 
 -- ═══════════════════════════════════════════════════════════
--- 👑 HEADSIT
+-- 👑 HEADSIT (CORRIGIDO: HRP anchored + posição certa + sem teleporte)
 -- ═══════════════════════════════════════════════════════════
 local HEADSIT_ATIVO = false
 local GRAVIDADE_ORIGINAL = nil
 local CONEXAO_HEADSIT = nil
+local CONEXAO_HEADSIT_DIST = nil
 
 local function pararHeadsit()
     HEADSIT_ATIVO = false
     if CONEXAO_HEADSIT then
         CONEXAO_HEADSIT:Disconnect()
         CONEXAO_HEADSIT = nil
+    end
+    if CONEXAO_HEADSIT_DIST then
+        CONEXAO_HEADSIT_DIST:Disconnect()
+        CONEXAO_HEADSIT_DIST = nil
     end
     local char = LocalPlayer.Character
     if not char then return end
@@ -810,7 +825,14 @@ local function iniciarHeadsit()
     GRAVIDADE_ORIGINAL = Workspace.Gravity
     pcall(function() Workspace.Gravity = 0 end)
 
+    -- ⭐ Ancorar o HRP pra não cair/bugar
     local char = LocalPlayer.Character
+    local hrpMeu = char and char:FindFirstChild("HumanoidRootPart")
+    if hrpMeu then
+        hrpMeu.Anchored = true
+    end
+
+    -- Detecta pulo pra cancelar
     if char then
         local humanoid = char:FindFirstChildOfClass("Humanoid")
         if humanoid then
@@ -823,8 +845,9 @@ local function iniciarHeadsit()
         end
     end
 
+    -- ⭐ Loop de teleporte (Heartbeat, 30x/s) - sem teleporte
     if CONEXAO_HEADSIT then CONEXAO_HEADSIT:Disconnect() end
-    CONEXAO_HEADSIT = RunService.RenderStepped:Connect(function()
+    CONEXAO_HEADSIT = RunService.Heartbeat:Connect(function()
         if not HEADSIT_ATIVO then return end
         local par2 = encontrarPar()
         if not par2 or not par2.Character then
@@ -832,12 +855,20 @@ local function iniciarHeadsit()
             return
         end
         local headPar = par2.Character:FindFirstChild("Head")
-        local hrpMeu = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        if headPar and hrpMeu then
-            hrpMeu.CFrame = CFrame.new(headPar.Position + Vector3.new(0, 1.2, 0), headPar.Position)
+        local hrpMeu2 = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if headPar and hrpMeu2 then
+            -- ⭐ Posição certa: HRP fica 1.6 studs acima da cabeça do par
+            -- (o HRP do R6 é ~3 studs de altura, então 1.6 studs de offset fica em cima da cabeça)
+            local alvo = CFrame.new(headPar.Position + Vector3.new(0, 1.6, 0), headPar.Position)
+            -- Só atualiza se a distância for grande (evita teleporte)
+            if (hrpMeu2.Position - alvo.Position).Magnitude > 0.5 then
+                hrpMeu2.CFrame = alvo
+            end
         end
     end)
 
+    -- ⭐ Checagem de distância (a cada 0.5s)
+    if CONEXAO_HEADSIT_DIST then CONEXAO_HEADSIT_DIST:Disconnect() end
     task.spawn(function()
         while HEADSIT_ATIVO do
             task.wait(0.5)
@@ -1486,12 +1517,15 @@ local function processarComandoRecebido(acao)
     elseif acao == "headsit_off" then
         pararHeadsit()
     elseif acao == "flor_on_sakura" then
+        FLOR_ATUAL_REMOTA = "sakura"
         iniciarSpawnFlores()
         mostrarHUD("Par equipou Rosa 🌸", 2)
     elseif acao == "flor_on_tulipa" then
+        FLOR_ATUAL_REMOTA = "tulipa"
         iniciarSpawnFlores()
         mostrarHUD("Par equipou Tulipa 🌷", 2)
     elseif acao == "flor_off" then
+        FLOR_ATUAL_REMOTA = nil
         mostrarHUD("Par desequipou a flor", 2)
     end
 end
@@ -1539,7 +1573,7 @@ end
 -- INICIALIZAÇÃO
 -- ═══════════════════════════════════════════════════════════
 local function iniciarHub()
-    debugPrint("Iniciando Hub V7.10...")
+    debugPrint("Iniciando Hub V7.11...")
     local estadoInicial = lerEstadoRemoto()
     if estadoInicial then
         ultimoTimestampProcessado = estadoInicial.timestamp or 0
